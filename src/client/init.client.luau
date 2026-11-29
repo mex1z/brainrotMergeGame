@@ -2,8 +2,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+require(script:WaitForChild("Admin"))
+
 local player = Players.LocalPlayer
 local Board = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Board"))
+local Currency = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Currency"))
 local Hud = require(script:WaitForChild("Hud"))
 local action = ReplicatedStorage:WaitForChild("BoardAction")
 local ui = Hud.create(Board.buyQuantities, Board.chest)
@@ -17,6 +20,8 @@ local chestCount = 0
 local chestNotice
 local chestTier
 local chestRevision = 0
+local recycleAvailable
+local recycleData
 
 local function refresh()
 	local cash = player:GetAttribute("Cash") or 0
@@ -28,22 +33,22 @@ local function refresh()
 	local count = player:GetAttribute("BuyCount" .. quantity) or 0
 	local batch = if count > 1 then " ×" .. count else ""
 	quotedPrice = count * buyTier.buyPrice
-	ui.buy.Text = if count > 0 then "Buy " .. buyTier.label .. batch .. "   $" .. quotedPrice else "Plot full"
+	ui.buy.Text = if count > 0 then "Buy " .. buyTier.label .. batch .. "   $" .. Currency.format(quotedPrice) else "Plot full"
 	ui.buy.Active = count > 0
 	ui.buy.AutoButtonColor = count > 0
-	ui.cash.Text = "$" .. cash
+	ui.cash.Text = "$" .. Currency.format(cash)
 	local chest = chestTier and Board.chest.boxes[chestTier]
 	if chest then Hud.setChest(ui.chest, chest) end
 	ui.chest.status.Text = chestNotice or (if chest and cash < chest.price
-		then "Need $" .. (chest.price - cash) .. " more to unlock"
+		then "Need $" .. Currency.format(chest.price - cash) .. " more to unlock"
 		else "Keep one pad free for a brainrot reward")
 	local canUnlock = chest ~= nil and cash >= chest.price and chestCount > 0
 	ui.chest.unlock.Active = canUnlock
 	ui.chest.unlock.AutoButtonColor = canUnlock
 	ui.chest.unlock.TextTransparency = if canUnlock then 0 else 0.4
-	ui.shards.Text = tostring(shards)
-	ui.selling.Text = string.format("Selling %d  ·  %d/s", queued, rate)
-	ui.claim.Text = "Claim $" .. ready
+	ui.shards.Text = Currency.format(shards)
+	ui.selling.Text = "Selling " .. Currency.format(queued) .. "  ·  " .. Currency.format(rate) .. "/s"
+	ui.claim.Text = "Claim $" .. Currency.format(ready)
 	ui.hint.Text = notice or (if count > 0 and count < quantity then "Only " .. count .. " of " .. quantity .. " fit after auto-merging"
 		elseif ready > 0 then "Step on green to claim your cash"
 		elseif shards > 0 then "Step on red to sell your shards"
@@ -55,6 +60,37 @@ for _, attribute in {"Cash", "Shards", "Queued", "ReadyCash", "SellRate", "BuyTi
 	player:GetAttributeChangedSignal(attribute):Connect(refresh)
 end
 refresh()
+
+local function refreshRecycle()
+	local available = player:GetAttribute("RecycleAvailable") == true
+	local raw = player:GetAttribute("RecycleOptions") or ""
+	if available == recycleAvailable and raw == recycleData then return end
+	recycleAvailable, recycleData = available, raw
+	local options = {}
+	for slotText, tierText in string.gmatch(raw, "(%d+):(%d+)") do
+		local slot, tier = tonumber(slotText), tonumber(tierText)
+		local form = Board.tiers[tier]
+		if form then
+			table.insert(options, {
+				slot = slot,
+				tier = tier,
+				label = form.label,
+				refund = math.max(1, math.floor(form.buyPrice * 0.5)),
+			})
+		end
+	end
+	Hud.updateRecycle(ui.recycle, available, options, tostring(available) .. ":" .. raw)
+	for index, row in ui.recycle.rows do
+		local option = options[index]
+		row.Activated:Connect(function()
+			Hud.selectRecycle(ui.recycle, option)
+		end)
+	end
+end
+
+player:GetAttributeChangedSignal("RecycleAvailable"):Connect(refreshRecycle)
+player:GetAttributeChangedSignal("RecycleOptions"):Connect(refreshRecycle)
+refreshRecycle()
 
 local function refreshChests()
 	local raw = player:GetAttribute("ChestQueue") or ""
@@ -79,12 +115,25 @@ refreshChests()
 ui.chest.badge.Activated:Connect(function() ui.chest.overlay.Visible = chestCount > 0 end)
 local function closeChest() ui.chest.overlay.Visible = false end
 ui.chest.close.Activated:Connect(closeChest)
-ui.chest.scrim.Activated:Connect(closeChest)
 ui.chest.unlock.Activated:Connect(function()
 	if ui.chest.unlock.Active then action:FireServer("OpenChest", chestRevision) end
 end)
 ui.chest.discard.Activated:Connect(function()
 	if chestCount > 0 then action:FireServer("DiscardChest", chestRevision) end
+end)
+
+ui.recycle.open.Activated:Connect(function()
+	ui.chest.overlay.Visible = false
+	ui.recycle.overlay.Visible = player:GetAttribute("RecycleAvailable") == true
+end)
+ui.recycle.close.Activated:Connect(function()
+	ui.recycle.overlay.Visible = false
+end)
+ui.recycle.confirm.Activated:Connect(function()
+	local option = ui.recycle.selection
+	if option and ui.recycle.confirm.Active then
+		action:FireServer("Recycle", option.slot, option.tier)
+	end
 end)
 
 for amount, choice in ui.choices do

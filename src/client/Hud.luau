@@ -1,4 +1,5 @@
 local Icons = require(script.Parent.PackIcons)
+local Currency = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Currency"))
 
 local Hud = {}
 local night = Color3.fromRGB(19, 29, 48)
@@ -75,33 +76,26 @@ local function currency(parent, name, x, color)
 	return value
 end
 
-local function chestPanel(root, config)
+local function chestPanel(root, leftRail, config)
 	local violet = Color3.fromRGB(100, 69, 168)
-	local badge = button(root, "PendingChests", "", UDim2.fromOffset(124, 36), UDim2.fromOffset(14, 118), violet, white)
+	local badge = button(leftRail, "PendingChests", "", UDim2.fromOffset(124, 36), UDim2.fromOffset(0, 106), violet, white)
 	badge.TextSize = 15
 	badge.Visible = false
 
 	local overlay = make("Frame", root, "ChestOverlay", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
 	overlay.ZIndex = 10
 	overlay.Visible = false
-	local scrim = make("TextButton", overlay, "Scrim", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
-	scrim.Text = ""
-	scrim.Modal = true
-	scrim.Selectable = false
-	scrim.AutoButtonColor = false
-	scrim.BackgroundColor3 = night
-	scrim.BackgroundTransparency = 0.35
 
-	local window = make("Frame", overlay, "BeltChest", UDim2.fromOffset(350, 392), UDim2.fromScale(0.5, 0.5))
-	window.AnchorPoint = Vector2.new(0.5, 0.5)
-	window.ZIndex = 2
+	local window = make("Frame", overlay, "BeltChest", UDim2.fromOffset(350, 440), UDim2.new(1, -14, 0.5, 0))
+	window.AnchorPoint = Vector2.new(1, 0.5)
+	window.ZIndex = 1
 	window.Active = true
 	skin(window, night, 20, violet)
 	local scale = Instance.new("UIScale")
 	scale.Parent = window
 	local function fit()
 		local viewport = root.AbsoluteSize
-		scale.Scale = math.clamp(math.min((viewport.X - 24) / 350, (viewport.Y - 20) / 392), 0.1, 1)
+		scale.Scale = math.clamp(math.min((viewport.X - 28) / 350, (viewport.Y - 40) / 440), 0.1, 1)
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
@@ -138,19 +132,85 @@ local function chestPanel(root, config)
 	local status = text(window, "Status", "", UDim2.fromOffset(318, 34), UDim2.fromOffset(16, 291), 12, soft)
 	status.TextWrapped = true
 	status.TextXAlignment = Enum.TextXAlignment.Center
-	local cost = text(window, "Cost", "", UDim2.fromOffset(318, 27), UDim2.fromOffset(16, 256), 18, gold, true)
+	local cost = text(window, "Cost", "", UDim2.fromOffset(318, 32), UDim2.fromOffset(16, 253), 18, gold, true)
 	cost.TextXAlignment = Enum.TextXAlignment.Center
-	local unlock = button(window, "Unlock", "Unlock", UDim2.fromOffset(181, 44), UDim2.fromOffset(16, 332), lime, ink)
-	local discard = button(window, "Discard", "Discard", UDim2.fromOffset(125, 44), UDim2.fromOffset(209, 332), Color3.fromRGB(155, 59, 73), white)
-	return {badge = badge, overlay = overlay, scrim = scrim, close = close, status = status, unlock = unlock, discard = discard, title = title, header = header, rows = rows, cost = cost}
+	skin(cost, panel, 9)
+	local unlock = button(window, "Unlock", "Unlock", UDim2.fromOffset(318, 44), UDim2.fromOffset(16, 327), lime, ink)
+	local discard = button(window, "Discard", "Discard", UDim2.fromOffset(318, 44), UDim2.fromOffset(16, 380), Color3.fromRGB(204, 77, 48), white)
+	return {badge = badge, overlay = overlay, close = close, status = status, unlock = unlock, discard = discard, title = title, header = header, rows = rows, cost = cost}
+end
+
+local function recyclePanel(root, leftRail)
+	local amber = Color3.fromRGB(235, 143, 66)
+	local open = button(leftRail, "RecycleOption", "Recycle brainrot", UDim2.fromOffset(192, 38), UDim2.fromOffset(0, 150), amber, white)
+	open.TextSize = 16
+	open.Visible = false
+	local overlay = make("Frame", root, "RecycleOverlay", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
+	overlay.ZIndex = 20
+	overlay.BackgroundColor3 = Color3.new(0, 0, 0)
+	overlay.BackgroundTransparency = 0.45
+	overlay.Visible = false
+	local window = make("Frame", overlay, "RecycleWindow", UDim2.fromOffset(340, 430), UDim2.new(1, -14, 0.5, 0))
+	window.AnchorPoint = Vector2.new(1, 0.5)
+	window.Active = true
+	skin(window, night, 18, amber)
+	local scale = Instance.new("UIScale")
+	scale.Parent = window
+	local function fit()
+		local viewport = root.AbsoluteSize
+		scale.Scale = math.clamp(math.min((viewport.X - 28) / 340, (viewport.Y - 40) / 430), 0.1, 1)
+	end
+	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	fit()
+	local title = text(window, "Title", "Recycle a brainrot", UDim2.fromOffset(260, 35), UDim2.fromOffset(14, 12), 22, white, true)
+	local close = button(window, "Close", "×", UDim2.fromOffset(34, 34), UDim2.fromOffset(292, 12), panel, white)
+	local info = text(window, "Info", "Choose one to clear a pad and get 50% of its buy value back.", UDim2.fromOffset(312, 34), UDim2.fromOffset(14, 52), 12, soft)
+	info.TextWrapped = true
+	local list = make("ScrollingFrame", window, "BrainrotList", UDim2.fromOffset(312, 220), UDim2.fromOffset(14, 92))
+	list.BackgroundTransparency = 0
+	list.BackgroundColor3 = panel
+	list.BorderSizePixel = 0
+	list.ScrollBarThickness = 5
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	list.CanvasSize = UDim2.fromOffset(0, 0)
+	local listCorner = Instance.new("UICorner")
+	listCorner.CornerRadius = UDim.new(0, 10)
+	listCorner.Parent = list
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 5)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = list
+	local listPadding = Instance.new("UIPadding")
+	listPadding.PaddingTop = UDim.new(0, 5)
+	listPadding.PaddingLeft = UDim.new(0, 5)
+	listPadding.PaddingRight = UDim.new(0, 5)
+	listPadding.Parent = list
+	local selected = text(window, "Selected", "Select a brainrot to recycle", UDim2.fromOffset(312, 35), UDim2.fromOffset(14, 320), 13, gold)
+	local confirm = button(window, "Confirm", "Recycle", UDim2.fromOffset(312, 48), UDim2.fromOffset(14, 368), amber, white)
+	confirm.Active = false
+	confirm.AutoButtonColor = false
+	confirm.BackgroundTransparency = 0.45
+	return {open = open, overlay = overlay, close = close, list = list, selected = selected, confirm = confirm, rows = {}, selection = nil, lastData = nil}
 end
 
 function Hud.create(quantities, chestConfig)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "MergeHUD"
 	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	local root = make("Frame", gui, "HUD", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
-	local wallet = make("Frame", root, "Wallet", UDim2.fromOffset(280, 97), UDim2.fromOffset(14, 12))
+	local leftRail = make("Frame", root, "LeftRail", UDim2.fromOffset(280, 190), UDim2.new(0, 14, 0.5, 0))
+	leftRail.AnchorPoint = Vector2.new(0, 0.5)
+	leftRail.BackgroundTransparency = 1
+	local railScale = Instance.new("UIScale")
+	railScale.Parent = leftRail
+	local function fitRail()
+		local viewport = root.AbsoluteSize
+		railScale.Scale = math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.45, 1)
+	end
+	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRail)
+	fitRail()
+	local wallet = make("Frame", leftRail, "Wallet", UDim2.fromOffset(280, 97), UDim2.fromOffset(0, 0))
 	local cash = currency(wallet, "Cash", 0, gold)
 	local shards = currency(wallet, "Shards", 144, blue)
 	local seller = make("Frame", wallet, "Seller", UDim2.fromOffset(280, 28), UDim2.fromOffset(0, 68))
@@ -161,6 +221,14 @@ function Hud.create(quantities, chestConfig)
 
 	local footer = make("Frame", root, "Purchase", UDim2.fromOffset(280, 138), UDim2.new(0.5, 0, 1, -14))
 	footer.AnchorPoint = Vector2.new(0.5, 1)
+	local footerScale = Instance.new("UIScale")
+	footerScale.Parent = footer
+	local function fitFooter()
+		local viewport = root.AbsoluteSize
+		footerScale.Scale = math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.45, 1)
+	end
+	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitFooter)
+	fitFooter()
 	local hint = text(footer, "Hint", "", UDim2.fromOffset(280, 32), UDim2.fromOffset(0, 0), 13, white)
 	hint.TextXAlignment = Enum.TextXAlignment.Center
 	hint.TextWrapped = true
@@ -190,14 +258,59 @@ function Hud.create(quantities, chestConfig)
 
 	return {
 		gui = gui, cash = cash, shards = shards, selling = selling, claim = claim, hint = hint, buy = buy,
-		flare = flare, choices = choices, chest = chestPanel(root, chestConfig),
+		flare = flare, choices = choices, chest = chestPanel(root, leftRail, chestConfig),
+		recycle = recyclePanel(root, leftRail),
 	}
+end
+
+function Hud.updateRecycle(recycle, available, options, data)
+	recycle.open.Visible = available
+	if not available then recycle.overlay.Visible = false end
+	if recycle.lastData == data then return end
+	recycle.lastData = data
+	for _, row in recycle.rows do row:Destroy() end
+	table.clear(recycle.rows)
+	local stillSelected
+	for index, option in options do
+		option.listIndex = index
+		local row = button(recycle.list, "Option" .. index,
+			"Pad " .. string.format("%02d", option.slot) .. "  ·  " .. option.label .. "  ·  +$" .. Currency.format(option.refund),
+			UDim2.new(1, -10, 0, 38), UDim2.fromOffset(0, 0), panel, white)
+		row.LayoutOrder = index
+		row.TextSize = 14
+		table.insert(recycle.rows, row)
+		if recycle.selection and recycle.selection.slot == option.slot and recycle.selection.tier == option.tier then
+			stillSelected = option
+		end
+	end
+	Hud.selectRecycle(recycle, stillSelected)
+end
+
+function Hud.selectRecycle(recycle, option)
+	recycle.selection = option
+	if not option then
+		recycle.selected.Text = "Select a brainrot to recycle"
+		recycle.confirm.Text = "Recycle"
+		recycle.confirm.Active = false
+		recycle.confirm.AutoButtonColor = false
+		recycle.confirm.BackgroundTransparency = 0.45
+		return
+	end
+	recycle.selected.Text = option.label .. "  ·  Refund $" .. Currency.format(option.refund)
+	recycle.confirm.Text = "Recycle " .. option.label .. " for $" .. Currency.format(option.refund)
+	recycle.confirm.Active = true
+	recycle.confirm.AutoButtonColor = true
+	recycle.confirm.BackgroundTransparency = 0
+	for _, row in recycle.rows do
+		local selected = row.Name == "Option" .. tostring(option.listIndex)
+		row.BackgroundColor3 = if selected then blue else panel
+	end
 end
 
 function Hud.setChest(chest, config)
 	chest.title.Text = config.name
 	chest.header.BackgroundColor3 = config.color
-	chest.cost.Text = "Unlock cost  $" .. config.price
+	chest.cost.Text = "Unlock cost  $" .. Currency.format(config.price)
 	for index, reward in config.rewards do
 		local row = chest.rows[index]
 		row.name.Text = reward.label

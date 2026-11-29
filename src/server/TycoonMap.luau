@@ -1,4 +1,5 @@
 local Map = {}
+local Currency = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Currency"))
 
 function Map.part(parent, name, size, cf, color)
 	local part = Instance.new("Part")
@@ -58,39 +59,56 @@ local function createSaleSign(plot)
 	local claimPosition = panel.CFrame:PointToObjectSpace(plot.claim.Position)
 	gui.Face = if claimPosition.Z < 0 then Enum.NormalId.Front else Enum.NormalId.Back
 
-	for index, name in {"Owner", "Selling", "Claimable"} do
+	for index, name in {"Owner", "Selling", "ShardQueue", "Claimable"} do
 		local row = gui:FindFirstChild(name)
 		if not row then
 			row = Instance.new("TextLabel")
 			row.Name = name
 			row.BackgroundTransparency = 1
-			row.Size = UDim2.fromScale(0.9, 0.25)
-			row.Position = UDim2.fromScale(0.05, 0.085 + (index - 1) * 0.29)
 			row.TextScaled = true
 			row.Font = Enum.Font.GothamBold
 			row.TextColor3 = if name == "Claimable" then Color3.fromRGB(28, 100, 50) else Color3.fromRGB(53, 38, 28)
 			row.Parent = gui
 		end
+		row.Size = UDim2.fromScale(0.9, 0.21)
+		row.Position = UDim2.fromScale(0.05, 0.055 + (index - 1) * 0.235)
 	end
 	local oldLabel = plot.claim:FindFirstChild("OwnerLabel")
 	if oldLabel then oldLabel:Destroy() end
 	return gui
 end
 
-function Map.updateSign(plot, sellRate, readyCash)
+function Map.updateSign(plot, sellRate, queuedShards, readyCash)
 	plot.sign.Owner.Text = if plot.owner then plot.owner.DisplayName .. "'s plot" else plot.vacantLabel
 	local unit = if sellRate == 1 then " shard/s" else " shards/s"
-	plot.sign.Selling.Text = "Selling " .. sellRate .. unit
-	plot.sign.Claimable.Text = "Claim $" .. readyCash
+	plot.sign.Selling.Text = "Selling " .. Currency.format(sellRate) .. unit
+	plot.sign.ShardQueue.Text = "Shards left to sell: " .. Currency.format(queuedShards)
+	plot.sign.Claimable.Text = "Claim $" .. Currency.format(readyCash)
+end
+
+function Map.updateMerge(plot, slots, maxTier)
+	local counts = {}
+	local available = false
+	for _, tier in slots do
+		if tier then
+			counts[tier] = (counts[tier] or 0) + 1
+			if tier < maxTier and counts[tier] >= 3 then available = true end
+		end
+	end
+	plot.merge.Color = if available
+		then Color3.fromRGB(156, 102, 226)
+		else Color3.fromRGB(125, 130, 138)
+	plot.merge:SetAttribute("StepBaseColor", plot.merge.Color)
+	plot.merge:SetAttribute("MergeAvailable", available)
 end
 
 function Map.updateBuyTier(plot, currentTier, nextTier)
 	plot.buyTierLabel.Text = if nextTier
-		then "Upgrade Buy Tier\n" .. currentTier.label .. " → " .. nextTier.label .. "\n$" .. nextTier.unlockPrice
+		then "Upgrade Buy Tier\n" .. currentTier.label .. " → " .. nextTier.label .. "\n$" .. Currency.format(nextTier.unlockPrice)
 		else "Buy Tier • Max\n" .. currentTier.label
 end
 
-function Map.load(world, capacity)
+function Map.load(world, capacity, maxTier)
 	local plots = {}
 	for _, model in world:GetChildren() do
 		if model.Name ~= "PLOT" then continue end
@@ -210,8 +228,8 @@ function Map.load(world, capacity)
 			merge.Parent = model
 		end
 		plot.merge = merge["Meshes/Button2"]
-		plot.merge.Color = Color3.fromRGB(156,102,226)
-		label(plot.merge,"ActionLabel","Merge 3")
+		label(plot.merge,"ActionLabel","Merge")
+		Map.updateMerge(plot, {}, maxTier)
 		local tierButton = model:FindFirstChild("BuyTierButton")
 		if not tierButton then
 			tierButton = plot.sell.Parent:Clone()
@@ -248,15 +266,18 @@ function Map.load(world, capacity)
 				button.Parent = model
 			end
 			local cap = button["Meshes/Button2"]
-			if config.role == "AutoClaim" then
-				local target = config.source.Position - frame.RightVector * 7 + frame.LookVector * 3
-				button:PivotTo(button:GetPivot() + (target - cap.Position))
-			end
 			cap.Color = Color3.fromRGB(255, 195, 55)
 			plot[config.role] = cap
 			plot[config.role .. "Label"] = label(cap, "ActionLabel", config.text)
 			plot[config.role .. "Label"].TextWrapped = true
 			plot[config.role .. "Label"].Parent.Size = UDim2.fromOffset(165, 52)
+		end
+		plot.stepButtons = {
+			plot.merge, plot.sell, plot.claim, plot.upgrades, plot.buyTierButton,
+			plot.AutoClaim, plot.SellMultiplier,
+		}
+		for _, button in plot.stepButtons do
+			button:SetAttribute("StepBaseColor", button.Color)
 		end
 		local spawn = model:FindFirstChild("PlotSpawn") or Instance.new("SpawnLocation")
 		spawn.Name = "PlotSpawn"
@@ -274,7 +295,7 @@ function Map.load(world, capacity)
 		plot.spawn = spawn
 		plot.vacantLabel = "Plot "..i
 		plot.sign = createSaleSign(plot)
-		Map.updateSign(plot, 0, 0)
+		Map.updateSign(plot, 0, 0, 0)
 	end
 	return plots
 end

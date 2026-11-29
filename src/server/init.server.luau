@@ -2,15 +2,17 @@ local Players = game:GetService("Players")
 local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
+local TweenService = game:GetService("TweenService")
 
 local Board = require(ReplicatedStorage.Shared.Board)
+local Currency = require(ReplicatedStorage.Shared.Currency)
 local Map = require(script.TycoonMap)
 local Passes = require(script.Passes)
 local ShardPhysics = require(script.ShardPhysics)
 local templates = ServerStorage:WaitForChild("Characters")
 local sessions = {}
 local dropRandom = Random.new()
-local plots = Map.load(workspace, Board.capacity)
+local plots = Map.load(workspace, Board.capacity, #Board.tiers)
 for _, plot in plots do
 	Map.updateBuyTier(plot, Board.tiers[1], Board.tiers[2])
 end
@@ -52,7 +54,7 @@ local function addNameplate(unit, pad, extent, form)
 	line("TIER " .. form.tier, 0.29, 0.19, Color3.fromRGB(165, 234, 205))
 	line(string.rep(utf8.char(0x2605), form.stars), 0.48, 0.24, Color3.fromRGB(255, 200, 89))
 	local unitLabel = if form.shards == 1 then " shard" else " shards"
-	line(form.shards .. unitLabel .. " / " .. Board.dropInterval .. "s", 0.74, 0.21, Color3.fromRGB(218, 250, 149))
+	line(Currency.format(form.shards) .. unitLabel .. " / " .. Board.dropInterval .. "s", 0.74, 0.21, Color3.fromRGB(218, 250, 149))
 end
 
 local function renderSlot(session, index)
@@ -88,10 +90,35 @@ local function dropShard(session, index)
 	local tier = Board.tiers[session.board.slots[index]]
 	local color = if tier.shards > 1 then Color3.fromRGB(255, 197, 82) else Color3.fromRGB(141, 249, 117)
 	if not ShardPhysics.add(session.shardPhysics, index, tier.shards, color) then return false end
-	if dropRandom:NextNumber() < Board.chest.chance then
+	local boxCount = #session.board.chests
+	for _, drop in session.shardPhysics.drops do
+		if drop.chestTier then boxCount += 1 end
+	end
+	if boxCount < Board.chest.pendingLimit and dropRandom:NextNumber() < Board.chest.chance then
 		ShardPhysics.add(session.shardPhysics, index, 0, Board.chest.boxes[tier.tier].color, tier.tier)
 	end
 	return true
+end
+
+local function refreshRecycle(player, session)
+	local board = session.board
+	local available = Board.recycleAvailable(board)
+	local options = {}
+	if available then
+		for index = 1, Board.capacity do
+			local tier = board.slots[index]
+			if tier then table.insert(options, index .. ":" .. tier) end
+		end
+	end
+	local encoded = table.concat(options, ",")
+	if session.recycleAvailable ~= available then
+		session.recycleAvailable = available
+		player:SetAttribute("RecycleAvailable", available)
+	end
+	if session.recycleOptions ~= encoded then
+		session.recycleOptions = encoded
+		player:SetAttribute("RecycleOptions", encoded)
+	end
 end
 
 local function refreshSale(player, session)
@@ -99,7 +126,8 @@ local function refreshSale(player, session)
 	for key, value in {Cash=board.cash, Shards=board.shards, Queued=board.queued, ReadyCash=board.ready, SellRate=board.sellRate} do
 		player:SetAttribute(key,value)
 	end
-	Map.updateSign(session.plot, board.sellRate, board.ready)
+	Map.updateSign(session.plot, board.sellRate, board.queued, board.ready)
+	refreshRecycle(player, session)
 end
 
 local function refreshBuyQuotes(player, board)
@@ -163,6 +191,8 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passI
 	updatePassLabels(session)
 end)
 
+local adminUserId = 2470464591
+
 local function join(player)
 	if sessions[player] then return end
 	local plot
@@ -185,8 +215,10 @@ local function join(player)
 		plot = plot, board = Board.new(), loot = loot, shardPhysics = ShardPhysics.new(plot, loot),
 		nextDrop = {},
 		lastBuy = -math.huge, lastUpgrade = -math.huge, onMerge = false,
+		stepButtonStates = {},
 	}
 	sessions[player] = session
+	player:SetAttribute("IsAdmin", player.UserId == adminUserId)
 	session.saleClock = 0
 	session.chestRevision = 0
 	session.autoClaim = false
@@ -196,7 +228,7 @@ local function join(player)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ObjectText = "Sell Speed"
 	prompt.RequiresLineOfSight = false
-	prompt.ActionText = "+1 shard/s   $" .. Board.upgradeCost(session.board)
+	prompt.ActionText = "+" .. Currency.format(Board.upgradeGain(session.board)) .. " shard/s   $" .. Currency.format(Board.upgradeCost(session.board))
 	prompt.Parent = plot.upgrades
 	session.upgradePrompt = prompt
 	prompt.Triggered:Connect(function(visitor)
@@ -212,17 +244,18 @@ local function join(player)
 		local board = session.board
 		local cost = Board.upgradeCost(board)
 		if board.cash < cost then
-			action:FireClient(player, "Need $" .. (cost - board.cash) .. " more for Sell Speed", false)
+			action:FireClient(player, "Need $" .. Currency.format(cost - board.cash) .. " more for Sell Speed", false)
 			return
 		end
 		board.cash -= cost
-		board.sellRate += 1
-		prompt.ActionText = "+1 shard/s   $" .. Board.upgradeCost(board)
+		board.sellRate += Board.upgradeGain(board)
+		prompt.ActionText = "+" .. Currency.format(Board.upgradeGain(board)) .. " shard/s   $" .. Currency.format(Board.upgradeCost(board))
 		refreshSale(player, session)
 		action:FireClient(player, "Sell speed upgraded!", false)
 	end)
 	refreshSale(player,session)
 	renderSlot(session, 1)
+	Map.updateMerge(plot, session.board.slots, #Board.tiers)
 	player:SetAttribute("Cash", session.board.cash)
 	player:SetAttribute("Shards", session.board.shards)
 	player:SetAttribute("PlotName", plot.vacantLabel)
@@ -250,6 +283,38 @@ end
 action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 	local session = sessions[player]
 	if not session then return end
+	if command == "AdminGiveCash" then
+		if player.UserId ~= adminUserId then return end
+		local target = typeof(quantity) == "number" and Players:GetPlayerByUserId(quantity)
+		local amount = quotedPrice
+		if not target or not sessions[target] or typeof(amount) ~= "number"
+			or amount ~= amount or amount % 1 ~= 0 or amount < 1 or amount > 1000000000 then
+			action:FireClient(player, "Choose a player and enter a whole amount from 1 to 1,000,000,000", false, "AdminResult")
+			return
+		end
+		local targetSession = sessions[target]
+		targetSession.board.cash += amount
+		refreshSale(target, targetSession)
+		action:FireClient(player, "Gave $" .. Currency.format(amount) .. " to " .. target.Name, false, "AdminResult")
+		return
+	end
+	if command == "Recycle" then
+		local now = os.clock()
+		if now - (session.lastRecycle or -math.huge) < 0.3 then return end
+		session.lastRecycle = now
+		local changed, refund, label = Board.recycle(session.board, quantity, quotedPrice)
+		if not changed then
+			refreshRecycle(player, session)
+			action:FireClient(player, refund, false, "RecycleStatus")
+			return
+		end
+		for index in changed do renderSlot(session, index) end
+		Map.updateMerge(session.plot, session.board.slots, #Board.tiers)
+		refreshBuyQuotes(player, session.board)
+		refreshSale(player, session)
+		action:FireClient(player, "Recycled " .. label .. " for $" .. Currency.format(refund), false, "RecycleStatus")
+		return
+	end
 	if command == "OpenChest" or command == "DiscardChest" then
 		local board = session.board
 		local now = os.clock()
@@ -262,16 +327,18 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 			action:FireClient(player, "Belt Chest discarded", false)
 			return
 		end
-		local reward, slot, errorMessage = Board.openChest(board, dropRandom:NextInteger(1, 100))
+		local reward, changed, errorMessage = Board.openChest(board, dropRandom:NextInteger(1, 100))
 		if not reward then
 			action:FireClient(player, errorMessage, false, "ChestStatus")
 			return
 		end
-		if slot then
-			renderSlot(session, slot)
+		if changed then
+			for index in changed do renderSlot(session, index) end
 			refreshBuyQuotes(player, board)
+			Map.updateMerge(session.plot, board.slots, #Board.tiers)
 		end
 		player:SetAttribute("Cash", board.cash)
+		refreshRecycle(player, session)
 		session.chestRevision += 1
 		player:SetAttribute("ChestQueue", tostring(session.chestRevision) .. ":" .. table.concat(board.chests, ","))
 		action:FireClient(player, "Chest reward: " .. reward.label, true, "ChestReward")
@@ -282,8 +349,10 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 	local changed, message, merged = Board.buy(session.board, quantity, quotedPrice)
 	if changed then
 		for _, index in changed do renderSlot(session, index) end
+		Map.updateMerge(session.plot, session.board.slots, #Board.tiers)
 		player:SetAttribute("Cash", session.board.cash)
 		refreshBuyQuotes(player, session.board)
+		refreshRecycle(player, session)
 	end
 	action:FireClient(player, message, merged)
 end)
@@ -295,12 +364,61 @@ local function isOnButton(position, button)
 		and offset.Y > 0 and offset.Y <= 5
 end
 
+local function animateButtonStep(button)
+	if button:GetAttribute("StepAnimationPlaying") then return end
+	button:SetAttribute("StepAnimationPlaying", true)
+	local home = button.CFrame
+	local baseColor = button:GetAttribute("StepBaseColor") or button.Color
+	local glow = button:FindFirstChild("StepGlow")
+	if not glow then
+		glow = Instance.new("PointLight")
+		glow.Name = "StepGlow"
+		glow.Range = 8
+		glow.Brightness = 0
+		glow.Parent = button
+	end
+	glow.Color = baseColor:Lerp(Color3.new(1, 1, 1), 0.35)
+	glow.Enabled = true
+	TweenService:Create(button, TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		CFrame = home * CFrame.new(0, -0.16, 0),
+		Color = baseColor:Lerp(Color3.new(1, 1, 1), 0.22),
+	}):Play()
+	TweenService:Create(glow, TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Brightness = 0.8,
+	}):Play()
+	task.delay(0.12, function()
+		if not button.Parent then return end
+		local up = TweenService:Create(button, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			CFrame = home,
+			Color = button:GetAttribute("StepBaseColor") or baseColor,
+		})
+		up:Play()
+		TweenService:Create(glow, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Brightness = 0,
+		}):Play()
+		up.Completed:Once(function()
+			if glow.Parent then glow.Enabled = false end
+			if button.Parent then button:SetAttribute("StepAnimationPlaying", false) end
+		end)
+	end)
+end
+
 local function updateInteractions(player, session, position)
+	for _, button in session.plot.stepButtons do
+		local onButton = position ~= nil and isOnButton(position, button)
+		if onButton and not session.stepButtonStates[button] then
+			animateButtonStep(button)
+		end
+		session.stepButtonStates[button] = onButton
+	end
 	local onMerge = position ~= nil and isOnButton(position, session.plot.merge)
 	if onMerge and not session.onMerge then
 		local changed, count = Board.mergeAll(session.board)
 		for index in changed do renderSlot(session, index) end
-		if count > 0 then refreshBuyQuotes(player, session.board) end
+		if count > 0 then
+			refreshBuyQuotes(player, session.board)
+			Map.updateMerge(session.plot, session.board.slots, #Board.tiers)
+		end
 		local message = if count == 1 then "Merged 1 group!"
 			elseif count > 1 then "Merged " .. count .. " groups!"
 			else "You need 3 matching units to merge"
@@ -326,6 +444,7 @@ local function updateInteractions(player, session, position)
 			player:SetAttribute("Cash", board.cash)
 			player:SetAttribute("BuyTier", board.buyTier)
 			refreshBuyQuotes(player, board)
+			refreshRecycle(player, session)
 			Map.updateBuyTier(session.plot, Board.tiers[board.buyTier], Board.tiers[board.buyTier + 1])
 		end
 		action:FireClient(player, message, false)
@@ -353,7 +472,8 @@ Players.PlayerRemoving:Connect(function(player)
 		if character then character:Destroy() end
 	end
 	session.plot.owner = nil
-	Map.updateSign(session.plot, 0, 0)
+	Map.updateSign(session.plot, 0, 0, 0)
+	Map.updateMerge(session.plot, {}, #Board.tiers)
 	session.autoClaim = false
 	session.multiplierLevel = 0
 	updatePassLabels(session)
@@ -383,7 +503,7 @@ while true do
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local position = if root and humanoid and humanoid.Health > 0 then root.Position else nil
-		local pickupPosition = if position and isOnButton(position, session.plot.tray) then position else nil
+		local pickupPosition = position
 		local collected, chests = ShardPhysics.step(session.shardPhysics, elapsed, pickupPosition, Board.chest.pendingLimit - #board.chests)
 		if #chests > 0 then
 			for _, tier in chests do table.insert(board.chests, tier) end

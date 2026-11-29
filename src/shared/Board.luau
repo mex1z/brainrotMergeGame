@@ -1,4 +1,5 @@
 local Board = {}
+local Currency = require(script.Parent.Currency)
 Board.capacity = 30
 Board.mergeSize = 3
 Board.shardPrice = 2
@@ -22,13 +23,22 @@ Board.tiers = {
 	{ name = "Dragon Cannelloni", label = "Dragon Cannelloni", tier = 5, stars = 3, shards = 32000 },
 }
 local mergePriceFactor = 0.8
+local function roundedMergeYield(previousYield)
+	local mergedYield = previousYield * Board.mergeSize * 1.3
+	if mergedYield < 10 then return math.max(1, math.floor(mergedYield + 0.5)) end
+	local magnitude = 10 ^ math.floor(math.log10(mergedYield))
+	local step = if magnitude < 100 then 5 elseif magnitude < 1000 then 10 else magnitude / 10
+	return math.floor(mergedYield / step + 0.5) * step
+end
+
 for index = 2, #Board.tiers do
 	local previous = Board.tiers[index - 1]
 	local form = Board.tiers[index]
 	form.buyPrice = math.round(previous.buyPrice * Board.mergeSize * mergePriceFactor)
 	form.unlockPrice = previous.buyPrice * 1000
+	form.shards = roundedMergeYield(previous.shards)
 end
-Board.chest = { chance = 0.02, pendingLimit = 3, boxes = {} }
+Board.chest = { chance = 0.02, pendingLimit = 5, boxes = {} }
 local chestColors = {
 	Color3.fromRGB(112, 70, 170), Color3.fromRGB(44, 153, 121),
 	Color3.fromRGB(53, 124, 190), Color3.fromRGB(197, 116, 46),
@@ -57,11 +67,25 @@ function Board.new()
 	return { cash = 0, shards = 0, queued = 0, ready = 0, sellRate = 1, slots = { 1 }, buyTier = 1, chests = {} }
 end
 
+function Board.sortSlots(state, changed)
+	changed = changed or {}
+	local sorted = {}
+	for index = 1, Board.capacity do
+		if state.slots[index] then table.insert(sorted, state.slots[index]) end
+	end
+	table.sort(sorted, function(a, b) return a > b end)
+	for index = 1, Board.capacity do
+		if state.slots[index] ~= sorted[index] then changed[index] = true end
+		state.slots[index] = sorted[index]
+	end
+	return changed
+end
+
 function Board.openChest(state, roll)
 	local tier = state.chests[1]
 	local chest = Board.chest.boxes[tier]
 	if not chest then return nil, nil, "No box to unlock" end
-	if state.cash < chest.price then return nil, nil, "Need $" .. (chest.price - state.cash) .. " more" end
+	if state.cash < chest.price then return nil, nil, "Need $" .. Currency.format(chest.price - state.cash) .. " more" end
 	local slot
 	for index = 1, Board.capacity do
 		if not state.slots[index] then
@@ -76,7 +100,8 @@ function Board.openChest(state, roll)
 		table.remove(state.chests, 1)
 		state.cash -= chest.price
 		state.slots[slot] = reward.tier
-		return reward, slot
+		local changed = Board.sortSlots(state, {[slot] = true})
+		return reward, changed
 	end
 end
 
@@ -97,7 +122,12 @@ function Board.claim(state)
 end
 
 function Board.upgradeCost(state)
-	return 25 * state.sellRate
+	return math.round(25 * (1.6 ^ ((state.sellRate or 1) - 1)))
+end
+
+function Board.upgradeGain(state)
+	local rate = state.sellRate or 1
+	return math.max(1, math.ceil(rate * 0.25))
 end
 
 function Board.upgradeBuyTier(state)
@@ -105,7 +135,7 @@ function Board.upgradeBuyTier(state)
 	local nextTier = Board.tiers[nextIndex]
 	if not nextTier then return false, "Your shop is at the highest buy tier" end
 	if state.cash < nextTier.unlockPrice then
-		return false, "Need $" .. (nextTier.unlockPrice - state.cash) .. " more to upgrade Buy Tier"
+		return false, "Need $" .. Currency.format(nextTier.unlockPrice - state.cash) .. " more to upgrade Buy Tier"
 	end
 	state.cash -= nextTier.unlockPrice
 	state.buyTier = nextIndex
@@ -133,17 +163,8 @@ function Board.mergeAll(state)
 		end
 	end
 
-	-- Compact surviving brainrots into the earliest pads so merges never leave
-	-- scattered occupied slots behind.
 	if count > 0 then
-		local packed = {}
-		for index = 1, Board.capacity do
-			if state.slots[index] then table.insert(packed, state.slots[index]) end
-		end
-		for index = 1, Board.capacity do
-			if state.slots[index] ~= packed[index] then changed[index] = true end
-			state.slots[index] = packed[index]
-		end
+		Board.sortSlots(state, changed)
 	end
 	return changed, count
 end
@@ -190,12 +211,67 @@ local function planPurchase(state, quantity)
 			end
 		end
 	end
+	if bought > 0 then Board.sortSlots(preview) end
 	return preview.slots, bought, merged
 end
 
 function Board.quoteBuy(state, quantity)
 	local _, count = planPurchase(state, quantity)
 	return count
+end
+
+function Board.hasMerge(state)
+	local counts = {}
+	for _, tier in state.slots do
+		if not tier then continue end
+		counts[tier] = (counts[tier] or 0) + 1
+		if tier < #Board.tiers and counts[tier] >= Board.mergeSize then return true end
+	end
+	return false
+end
+
+local function canBuyToMerge(state)
+	for _, quantity in Board.buyQuantities do
+		local count = Board.quoteBuy(state, quantity)
+		local form = Board.tiers[state.buyTier or 1]
+		if count > 0 and state.cash >= count * form.buyPrice then return true end
+	end
+
+	local nextTier = Board.tiers[(state.buyTier or 1) + 1]
+	if not nextTier or state.cash < nextTier.unlockPrice then return false end
+	local upgraded = {
+		cash = state.cash - nextTier.unlockPrice,
+		buyTier = (state.buyTier or 1) + 1,
+		slots = table.clone(state.slots),
+	}
+	for _, quantity in Board.buyQuantities do
+		local count = Board.quoteBuy(upgraded, quantity)
+		if count > 0 and upgraded.cash >= count * nextTier.buyPrice then return true end
+	end
+	return false
+end
+
+function Board.recycleAvailable(state)
+	for index = 1, Board.capacity do
+		if not state.slots[index] then return false end
+	end
+	return not Board.hasMerge(state) and not canBuyToMerge(state)
+end
+
+function Board.recycle(state, slot, expectedTier)
+	if not Board.recycleAvailable(state) then return nil, "Recycling is only available when your full plot is stuck" end
+	if typeof(slot) ~= "number" or slot % 1 ~= 0 or slot < 1 or slot > Board.capacity
+		or state.slots[slot] ~= expectedTier then
+		return nil, "That brainrot moved. Choose it again."
+	end
+	local tier = state.slots[slot]
+	local form = Board.tiers[tier]
+	local refund = math.max(1, math.floor(form.buyPrice * 0.5))
+	state.slots[slot] = nil
+	state.cash += refund
+	local changed = {[slot] = true}
+	Board.sortSlots(state, changed)
+	return changed, refund, form.label
 end
 
 function Board.buy(state, quantity, quotedPrice)
@@ -206,7 +282,7 @@ function Board.buy(state, quantity, quotedPrice)
 	local tier = Board.tiers[state.buyTier or 1]
 	local price = bought * tier.buyPrice
 	if quotedPrice ~= nil and quotedPrice ~= price then return nil, "Price updated. Tap Buy again." end
-	if state.cash < price then return nil, "Need $" .. (price - state.cash) .. " more" end
+	if state.cash < price then return nil, "Need $" .. Currency.format(price - state.cash) .. " more" end
 
 	local changed = {}
 	for index = 1, Board.capacity do

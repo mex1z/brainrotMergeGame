@@ -1,0 +1,88 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local player = Players.LocalPlayer
+local action = ReplicatedStorage:WaitForChild("BoardAction")
+
+local function showPanel()
+	if player:GetAttribute("IsAdmin") ~= true or player.PlayerGui:FindFirstChild("CashAdmin") then return end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "CashAdmin"
+	gui.ResetOnSpawn = false
+	gui.Parent = player.PlayerGui
+
+	local function corner(parent)
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, 10)
+		c.Parent = parent
+	end
+	local function widget(class, parent, name, size, position)
+		local w = Instance.new(class)
+		w.Name = name
+		w.Size = size
+		w.Position = position
+		w.BackgroundColor3 = Color3.fromRGB(36, 52, 78)
+		w.TextColor3 = Color3.fromRGB(245, 248, 255)
+		w.Font = Enum.Font.GothamBold
+		w.TextSize = 15
+		w.Parent = parent
+		corner(w)
+		return w
+	end
+	local open = widget("TextButton", gui, "Open", UDim2.fromOffset(88, 36), UDim2.new(1, -102, 0, 12))
+	open.Text = "Admin"
+	local panel = Instance.new("Frame")
+	panel.Name = "Panel"
+	panel.Size = UDim2.fromOffset(300, 238)
+	panel.Position = UDim2.fromScale(0.5, 0.5)
+	panel.AnchorPoint = Vector2.new(0.5, 0.5)
+	panel.BackgroundColor3 = Color3.fromRGB(20, 30, 48)
+	panel.Visible = false
+	panel.Parent = gui
+	corner(panel)
+	local title = widget("TextLabel", panel, "Title", UDim2.fromOffset(190, 32), UDim2.fromOffset(12, 10))
+	title.Text = "Give cash"
+	title.BackgroundTransparency = 1
+	local close = widget("TextButton", panel, "Close", UDim2.fromOffset(36, 32), UDim2.fromOffset(250, 10))
+	close.Text = "×"
+	local username = widget("TextBox", panel, "Username", UDim2.fromOffset(274, 38), UDim2.fromOffset(13, 49))
+	username.PlaceholderText = "Exact username"
+	username.PlaceholderColor3 = Color3.fromRGB(170, 184, 205)
+	username.Text = ""
+	username.ClearTextOnFocus = false
+	local amount = widget("TextBox", panel, "Amount", UDim2.fromOffset(274, 38), UDim2.fromOffset(13, 95))
+	amount.PlaceholderText = "Cash amount"
+	amount.PlaceholderColor3 = username.PlaceholderColor3
+	amount.Text = ""
+	amount.ClearTextOnFocus = false
+	local give = widget("TextButton", panel, "Give", UDim2.fromOffset(274, 40), UDim2.fromOffset(13, 141))
+	give.Text = "Give cash"
+	give.BackgroundColor3 = Color3.fromRGB(100, 176, 89)
+	local status = widget("TextLabel", panel, "Status", UDim2.fromOffset(274, 42), UDim2.fromOffset(13, 187))
+	status.BackgroundTransparency = 1
+	status.TextWrapped = true
+	status.TextSize = 12
+	status.Text = "Enter a player currently in this server."
+	open.Activated:Connect(function() panel.Visible = not panel.Visible end)
+	close.Activated:Connect(function() panel.Visible = false end)
+	give.Activated:Connect(function()
+		local name = username.Text:match("^%s*(.-)%s*$")
+		local target
+		for _, candidate in Players:GetPlayers() do
+			if candidate.Name:lower() == name:lower() then target = candidate break end
+		end
+		local value = tonumber(amount.Text)
+		if not target or not value or value ~= value or value % 1 ~= 0 or value < 1 or value > 1000000000 then
+			status.Text = "Enter an online username and a whole amount from 1 to 1,000,000,000."
+			return
+		end
+		action:FireServer("AdminGiveCash", target.UserId, value)
+	end)
+	action.OnClientEvent:Connect(function(message, _, event)
+		if event == "AdminResult" then status.Text = message end
+	end)
+end
+
+player:GetAttributeChangedSignal("IsAdmin"):Connect(showPanel)
+showPanel()
+
+return true

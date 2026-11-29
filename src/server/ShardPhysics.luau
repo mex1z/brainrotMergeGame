@@ -6,8 +6,7 @@ local diameter = 1.08
 local beltSpeed = 12
 local beltHalfWidth = 0.85
 local gravity = 46
-local pickupRadius = 1.6
-local scatterAngle = math.pi * (3 - math.sqrt(5))
+local pickupRadius = 3
 local zero = Vector3.zero
 
 local function horizontal(vector)
@@ -41,7 +40,7 @@ function ShardPhysics.new(plot, folder)
 	for slot, route in plot.routes do
 		paths[slot] = prepareRoute(route)
 	end
-	return { tray = plot.tray, folder = folder, paths = paths, drops = {}, launchAngle = 0 }
+	return { tray = plot.tray, folder = folder, paths = paths, drops = {}, random = Random.new() }
 end
 
 local function updateBeltPosition(drop)
@@ -146,10 +145,21 @@ local function advance(drop, state, dt)
 	if drop.distance >= drop.path.length then
 		drop.arrived = true
 		drop.position = drop.path.exit + Vector3.yAxis * drop.hop
-		-- Rotate the launch direction on every arrival to spread shards across the tray.
-		local angle = state.launchAngle
-		state.launchAngle = (angle + scatterAngle) % (2 * math.pi)
-		drop.velocity = tray.CFrame:VectorToWorldSpace(Vector3.new(math.cos(angle) * 13, 5, math.sin(angle) * 10))
+		-- Aim each drop at an independent point across the whole tray. A fixed
+		-- rotating launch vector made arrivals trace a ring and leave the center empty.
+		local frame = tray.CFrame
+		local exit = frame:PointToObjectSpace(drop.position)
+		local xLimit = math.max(0, tray.Size.X / 2 - diameter)
+		local zLimit = math.max(0, tray.Size.Z / 2 - diameter)
+		local targetX = state.random:NextNumber(-xLimit, xLimit)
+		local targetZ = state.random:NextNumber(-zLimit, zLimit)
+		local flightTime = state.random:NextNumber(0.65, 1.1)
+		local velocity = Vector3.new(
+			(targetX - exit.X) / flightTime,
+			gravity * flightTime / 2,
+			(targetZ - exit.Z) / flightTime
+		)
+		drop.velocity = frame:VectorToWorldSpace(velocity)
 		confineToTray(drop, tray)
 	end
 end
@@ -210,7 +220,7 @@ function ShardPhysics.step(state, elapsed, pickupPosition, chestSpace)
 	for index = #drops, 1, -1 do
 		local drop = drops[index]
 		local offset = pickupPosition and (pickupPosition - drop.position)
-		if drop.arrived and offset and math.abs(offset.Y) <= 4
+		if offset and math.abs(offset.Y) <= 6
 			and horizontal(offset).Magnitude <= pickupRadius
 			and (not drop.chestTier or #chests < (chestSpace or 0)) then
 			if drop.chestTier then table.insert(chests, drop.chestTier) else collected += drop.value end
