@@ -239,7 +239,7 @@ local function join(player)
 	prompt.Parent = plot.upgrades
 	session.upgradePrompt = prompt
 	prompt.Triggered:Connect(function(visitor)
-		if visitor ~= player or sessions[player] ~= session then return end
+		if visitor ~= player or sessions[player] ~= session or not session.profile:IsActive() then return end
 		local now = os.clock()
 		if now - session.lastUpgrade < 0.25 then return end
 		session.lastUpgrade = now
@@ -290,12 +290,12 @@ end
 
 action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 	local session = sessions[player]
-	if not session then return end
+	if not session or not session.profile:IsActive() then return end
 	if command == "AdminGiveCash" then
 		if player.UserId ~= adminUserId then return end
 		local target = typeof(quantity) == "number" and Players:GetPlayerByUserId(quantity)
 		local amount = quotedPrice
-		if not target or not sessions[target] or typeof(amount) ~= "number"
+		if not target or not sessions[target] or not sessions[target].profile:IsActive() or typeof(amount) ~= "number"
 			or amount ~= amount or amount % 1 ~= 0 or amount < 1 or amount > 1000000000 then
 			action:FireClient(player, "Choose a player and enter a whole amount from 1 to 1,000,000,000", false, "AdminResult")
 			return
@@ -496,6 +496,7 @@ while true do
 	local elapsed = task.wait(0.05)
 	local now = os.clock()
 	for player, session in sessions do
+		if not session.profile:IsActive() then continue end
 		local board = session.board
 		if board.queued > 0 then
 			session.saleClock += elapsed
