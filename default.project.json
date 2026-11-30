@@ -4,10 +4,12 @@
     "$className": "DataModel",
 
     "ServerStorage": {
-      "Characters": { "$path": "src/characters" }
+      "Characters": { "$path": "src/characters" },
+      "ReleaseModels": { "$path": "src/ReleaseModels.rbxmx" }
     },
 
     "ReplicatedStorage": {
+      "CharacterTemplates": { "$path": "src/characters" },
       "Shared": {
         "$path": "src/shared"
       }

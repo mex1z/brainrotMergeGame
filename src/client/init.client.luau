@@ -13,9 +13,13 @@ local player = Players.LocalPlayer
 local Board = require(modules:WaitForChild("Board"))
 local Currency = require(modules:WaitForChild("Currency"))
 local Hud = require(uiModules:WaitForChild("Hud"))
+local Index = require(uiModules:WaitForChild("Index"))
+local Shop = require(uiModules:WaitForChild("Shop"))
+Index.create()
 local action = shared:WaitForChild("Remotes"):WaitForChild("BoardAction")
 local ui = Hud.create(Board.buyQuantities, Board.chest)
 ui.gui.Parent = player:WaitForChild("PlayerGui")
+Shop.create(ui.gui, ui.shopToggle, ui.backpackToggle)
 ui.premium.Visible = player.MembershipType ~= Enum.MembershipType.Premium
 player:GetPropertyChangedSignal("MembershipType"):Connect(function()
 	ui.premium.Visible = player.MembershipType ~= Enum.MembershipType.Premium
@@ -40,7 +44,6 @@ local function refresh()
 	local shards = player:GetAttribute("Shards") or 0
 	local queued = player:GetAttribute("Queued") or 0
 	local ready = player:GetAttribute("ReadyCash") or 0
-	local rate = player:GetAttribute("SellRate") or 1
 	local buyTier = Board.tiers[player:GetAttribute("BuyTier") or 1]
 	local count = player:GetAttribute("BuyCount" .. quantity) or 0
 	local batch = if count > 1 then " ×" .. count else ""
@@ -59,8 +62,6 @@ local function refresh()
 	ui.chest.unlock.AutoButtonColor = canUnlock
 	ui.chest.unlock.TextTransparency = if canUnlock then 0 else 0.4
 	ui.shards.Text = Currency.format(shards)
-	ui.selling.Text = "Selling " .. Currency.format(queued) .. "  ·  " .. Currency.format(rate) .. "/s"
-	ui.claim.Text = "Claim $" .. Currency.format(ready)
 	ui.hint.Text = notice or (if count > 0 and count < quantity then "Only " .. count .. " of " .. quantity .. " fit after auto-merging"
 		elseif ready > 0 then "Step on green to claim your cash"
 		elseif shards > 0 then "Step on red to sell your shards"
@@ -118,7 +119,7 @@ local function refreshChests()
 	chestRevision = tonumber(revision) or 0
 	chestCount, chestTier = count, queue[1]
 	ui.chest.badge.Visible = count > 0
-	ui.chest.badge.Text = "Boxes  (" .. count .. ")"
+	ui.chest.count.Text = tostring(count) .. (if count == 1 then " Box" else " Boxes")
 	refresh()
 end
 player:GetAttributeChangedSignal("ChestQueue"):Connect(refreshChests)
@@ -168,7 +169,11 @@ action.OnClientEvent:Connect(function(message, merged, event)
 		refresh()
 		return
 	end
-	if event == "ChestReward" and chestCount > 0 then chestNotice = message end
+	if event == "ChestReward" then
+		if chestCount > 0 then chestNotice = message end
+		refresh()
+		return
+	end
 	notice = message
 	refresh()
 	messageId += 1

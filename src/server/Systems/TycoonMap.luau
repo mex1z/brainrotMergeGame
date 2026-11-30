@@ -181,8 +181,11 @@ function Map.load(world, capacity, maxTier)
 			local function point(x,y,z)
 				table.insert(route,frame:PointToWorldSpace(Vector3.new(x,y,z)))
 			end
-			point(pos.X,pos.Y+2,pos.Z)
-			if pos.Y - q.Y > 5 then point(pos.X,q.Y+1,pos.Z) end
+			if pos.Y - q.Y > 5 then
+				point(pos.X,pos.Y+2,q.Z)
+			else
+				point(pos.X,pos.Y+2,pos.Z)
+			end
 			point(pos.X,q.Y+1,q.Z)
 			point(0,q.Y+1,q.Z)
 			for _,belt in plot.centers do

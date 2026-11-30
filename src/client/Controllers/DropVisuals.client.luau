@@ -43,7 +43,10 @@ local function createDrop(data)
 	end
 	part.CFrame = CFrame.new(data.position)
 	part.Parent = workspace
-	return {part = part, target = data.position, spin = data.spin}
+	return {
+		part = part, startPosition = data.position, target = data.position,
+		startSpin = data.spin, targetSpin = data.spin, currentSpin = data.spin, elapsed = 0,
+	}
 end
 
 local function showPickup(data)
@@ -94,8 +97,11 @@ local function receiveSnapshot(snapshot)
 			visual = createDrop(data)
 			visuals[data.key] = visual
 		end
+		visual.startPosition = visual.part.Position
+		visual.startSpin = visual.currentSpin
 		visual.target = data.position
-		visual.spin = data.spin
+		visual.targetSpin = data.spin
+		visual.elapsed = 0
 	end
 	for key, visual in visuals do
 		if not seen[key] then
@@ -115,9 +121,12 @@ remote.OnClientEvent:Connect(function(kind, data)
 end)
 
 RunService.RenderStepped:Connect(function(dt)
-	local alpha = 1 - math.exp(-12 * dt)
 	for _, visual in visuals do
-		local position = visual.part.Position:Lerp(visual.target, alpha)
-		visual.part.CFrame = CFrame.new(position) * CFrame.Angles(visual.spin, visual.spin * 0.6, math.pi / 4)
+		visual.elapsed += dt
+		local alpha = math.clamp(visual.elapsed / 0.2, 0, 1)
+		local position = visual.startPosition:Lerp(visual.target, alpha)
+		local spin = visual.startSpin + (visual.targetSpin - visual.startSpin) * alpha
+		visual.currentSpin = spin
+		visual.part.CFrame = CFrame.new(position) * CFrame.Angles(spin, spin * 0.6, math.pi / 4)
 	end
 end)

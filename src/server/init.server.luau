@@ -14,6 +14,11 @@ local templates = ServerStorage:WaitForChild("Characters")
 local sessions = {}
 local loading = {}
 local dropRandom = Random.new()
+local tierColors = {
+	Color3.fromRGB(92, 220, 98), Color3.fromRGB(75, 191, 245),
+	Color3.fromRGB(194, 117, 245), Color3.fromRGB(255, 178, 72),
+	Color3.fromRGB(255, 102, 138),
+}
 local plots = Map.load(workspace, Board.capacity, #Board.tiers)
 for _, plot in plots do
 	Map.updateBuyTier(plot, Board.tiers[1], Board.tiers[2])
@@ -34,8 +39,7 @@ local function addNameplate(unit, pad, extent, form)
 
 	local panel = Instance.new("Frame")
 	panel.Size = UDim2.fromScale(1, 1)
-	panel.BackgroundColor3 = Color3.fromRGB(23, 49, 43)
-	panel.BackgroundTransparency = 0.1
+	panel.BackgroundTransparency = 1
 	panel.Parent = badge
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0.16, 0)
@@ -49,11 +53,14 @@ local function addNameplate(unit, pad, extent, form)
 		label.Font = Enum.Font.GothamBold
 		label.TextScaled = true
 		label.TextColor3 = color
+		label.TextStrokeColor3 = Color3.fromRGB(20, 24, 32)
+		label.TextStrokeTransparency = 0.2
 		label.Text = value
 		label.Parent = panel
 	end
-	line(form.label, 0.04, 0.24, Color3.fromRGB(255, 243, 211))
-	line("TIER " .. form.tier, 0.29, 0.19, Color3.fromRGB(165, 234, 205))
+	local tierColor = tierColors[form.tier] or Color3.new(1, 1, 1)
+	line(form.label, 0.04, 0.24, tierColor)
+	line("TIER " .. form.tier, 0.29, 0.19, tierColor)
 	line(string.rep(utf8.char(0x2605), form.stars), 0.48, 0.24, Color3.fromRGB(255, 200, 89))
 	local unitLabel = if form.shards == 1 then " shard" else " shards"
 	line(Currency.format(form.shards) .. unitLabel .. " / " .. Board.dropInterval .. "s", 0.74, 0.21, Color3.fromRGB(218, 250, 149))
@@ -69,6 +76,7 @@ local function renderSlot(session, index)
 	local form = Board.tiers[tier]
 	local unit = templates[form.name]:Clone()
 	unit.Name = "Character"
+	unit:SetAttribute("BrainrotTier", tier)
 	for _, item in unit:GetDescendants() do
 		if item:IsA("BasePart") then
 			item.Anchored = true
@@ -90,11 +98,6 @@ end
 
 local function dropShard(session, index)
 	local tier = Board.tiers[session.board.slots[index]]
-	local tierColors = {
-		Color3.fromRGB(92, 220, 98), Color3.fromRGB(75, 191, 245),
-		Color3.fromRGB(194, 117, 245), Color3.fromRGB(255, 178, 72),
-		Color3.fromRGB(255, 102, 138),
-	}
 	local base = tierColors[tier.tier]
 	local color = if tier.stars == 1 then base:Lerp(Color3.new(1, 1, 1), 0.4)
 		elseif tier.stars == 3 then base:Lerp(Color3.new(0, 0, 0), 0.3) else base
@@ -128,6 +131,24 @@ local function refreshRecycle(player, session)
 		session.recycleOptions = encoded
 		player:SetAttribute("RecycleOptions", encoded)
 	end
+end
+
+local function refreshIndex(player, board, notification)
+	local status = {}
+	local previous = player:GetAttribute("IndexProgress")
+	local discoveries = {}
+	for index = 1, #Board.tiers do
+		local key = tostring(index)
+		table.insert(status, if board.indexClaimed[key] then "2" elseif board.discovered[key] then "1" else "0")
+		if previous and string.sub(previous, index, index) == "0" and board.discovered[key] then
+			local session = sessions[player]
+			local slot = table.find(board.slots, index)
+			local pad = session and session.plot.pads[slot or 1]
+			if pad then table.insert(discoveries, {tier = index, pad = pad, position = pad.Position}) end
+		end
+	end
+	player:SetAttribute("IndexProgress", table.concat(status))
+	if #discoveries > 0 or notification then remotes.DiscoveryReveal:FireClient(player, discoveries, notification) end
 end
 
 local function refreshSale(player, session)
@@ -269,6 +290,7 @@ local function join(player)
 	end)
 	refreshSale(player,session)
 	for index = 1, Board.capacity do renderSlot(session, index) end
+	refreshIndex(player, session.board)
 	Map.updateMerge(plot, session.board.slots, #Board.tiers)
 	Map.updateBuyTier(plot, Board.tiers[session.board.buyTier], Board.tiers[session.board.buyTier + 1])
 	player:SetAttribute("Cash", session.board.cash)
@@ -298,19 +320,66 @@ end
 action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 	local session = sessions[player]
 	if not session or not session.profile:IsActive() then return end
-	if command == "AdminGiveCash" then
+	if command == "ClaimIndexRewards" then
+		local reward = 0
+		for index, form in Board.tiers do
+			local key = tostring(index)
+			if session.board.discovered[key] and not session.board.indexClaimed[key] then
+				session.board.indexClaimed[key] = true
+				reward += form.buyPrice
+			end
+		end
+		if reward > 0 then
+			session.board.cash += reward
+			refreshSale(player, session)
+			refreshIndex(player, session.board)
+			action:FireClient(player, "Index rewards: $" .. Currency.format(reward), false)
+		end
+		return
+	end
+	if command == "AdminSetCash" then
 		if player.UserId ~= adminUserId then return end
 		local target = typeof(quantity) == "number" and Players:GetPlayerByUserId(quantity)
 		local amount = quotedPrice
 		if not target or not sessions[target] or not sessions[target].profile:IsActive() or typeof(amount) ~= "number"
-			or amount ~= amount or amount % 1 ~= 0 or amount < 1 or amount > 1000000000 then
-			action:FireClient(player, "Choose a player and enter a whole amount from 1 to 1,000,000,000", false, "AdminResult")
+			or amount ~= amount or amount % 1 ~= 0 or amount < 0 or amount > 1000000000 then
+			action:FireClient(player, "Choose a player and enter a whole amount from 0 to 1,000,000,000", false, "AdminResult")
 			return
 		end
 		local targetSession = sessions[target]
-		targetSession.board.cash += amount
+		targetSession.board.cash = amount
 		refreshSale(target, targetSession)
-		action:FireClient(player, "Gave $" .. Currency.format(amount) .. " to " .. target.Name, false, "AdminResult")
+		action:FireClient(player, "Set " .. target.Name .. "'s cash to $" .. Currency.format(amount), false, "AdminResult")
+		return
+	end
+	if command == "AdminWipeProgress" then
+		if player.UserId ~= adminUserId then return end
+		local target = typeof(quantity) == "number" and Players:GetPlayerByUserId(quantity)
+		local targetSession = target and sessions[target]
+		if not targetSession or not targetSession.profile:IsActive() then
+			action:FireClient(player, "Choose a player with an active profile in this server.", false, "AdminResult")
+			return
+		end
+		targetSession.board = Board.new()
+		targetSession.profile.Data.board = targetSession.board
+		targetSession.shardPhysics.drops = {}
+		targetSession.loot:ClearAllChildren()
+		targetSession.nextDrop = {}
+		targetSession.saleClock = 0
+		targetSession.chestRevision += 1
+		target:SetAttribute("ChestQueue", tostring(targetSession.chestRevision) .. ":")
+		for index = 1, Board.capacity do renderSlot(targetSession, index) end
+		Map.updateMerge(targetSession.plot, targetSession.board.slots, #Board.tiers)
+		Map.updateBuyTier(targetSession.plot, Board.tiers[1], Board.tiers[2])
+		if targetSession.upgradePrompt then
+			targetSession.upgradePrompt.ActionText = "+" .. Currency.format(Board.upgradeGain(targetSession.board))
+				.. " shard/s   $" .. Currency.format(Board.upgradeCost(targetSession.board))
+		end
+		refreshSale(target, targetSession)
+		refreshIndex(target, targetSession.board)
+		refreshBuyQuotes(target, targetSession.board)
+		target:SetAttribute("BuyTier", targetSession.board.buyTier)
+		action:FireClient(player, "Wiped " .. target.Name .. "'s progress.", false, "AdminResult")
 		return
 	end
 	if command == "Recycle" then
@@ -353,6 +422,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 			Map.updateMerge(session.plot, board.slots, #Board.tiers)
 		end
 		player:SetAttribute("Cash", board.cash)
+		refreshIndex(player, board, {kind = "BoxUnlocked", tier = reward.tier})
 		refreshRecycle(player, session)
 		session.chestRevision += 1
 		player:SetAttribute("ChestQueue", tostring(session.chestRevision) .. ":" .. table.concat(board.chests, ","))
@@ -364,6 +434,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 	local changed, message, merged = Board.buy(session.board, quantity, quotedPrice)
 	if changed then
 		for _, index in changed do renderSlot(session, index) end
+		refreshIndex(player, session.board)
 		Map.updateMerge(session.plot, session.board.slots, #Board.tiers)
 		player:SetAttribute("Cash", session.board.cash)
 		refreshBuyQuotes(player, session.board)
@@ -431,6 +502,7 @@ local function updateInteractions(player, session, position)
 		local changed, count = Board.mergeAll(session.board)
 		for index in changed do renderSlot(session, index) end
 		if count > 0 then
+			refreshIndex(player, session.board)
 			refreshBuyQuotes(player, session.board)
 			Map.updateMerge(session.plot, session.board.slots, #Board.tiers)
 		end

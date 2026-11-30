@@ -32,7 +32,7 @@ local function showPanel()
 	open.Text = "Admin"
 	local panel = Instance.new("Frame")
 	panel.Name = "Panel"
-	panel.Size = UDim2.fromOffset(300, 238)
+	panel.Size = UDim2.fromOffset(300, 284)
 	panel.Position = UDim2.fromScale(0.5, 0.5)
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.BackgroundColor3 = Color3.fromRGB(20, 30, 48)
@@ -40,7 +40,7 @@ local function showPanel()
 	panel.Parent = gui
 	corner(panel)
 	local title = widget("TextLabel", panel, "Title", UDim2.fromOffset(190, 32), UDim2.fromOffset(12, 10))
-	title.Text = "Give cash"
+	title.Text = "Player admin"
 	title.BackgroundTransparency = 1
 	local close = widget("TextButton", panel, "Close", UDim2.fromOffset(36, 32), UDim2.fromOffset(250, 10))
 	close.Text = "×"
@@ -54,28 +54,63 @@ local function showPanel()
 	amount.PlaceholderColor3 = username.PlaceholderColor3
 	amount.Text = ""
 	amount.ClearTextOnFocus = false
-	local give = widget("TextButton", panel, "Give", UDim2.fromOffset(274, 40), UDim2.fromOffset(13, 141))
-	give.Text = "Give cash"
-	give.BackgroundColor3 = Color3.fromRGB(100, 176, 89)
-	local status = widget("TextLabel", panel, "Status", UDim2.fromOffset(274, 42), UDim2.fromOffset(13, 187))
+	local setCash = widget("TextButton", panel, "SetCash", UDim2.fromOffset(274, 40), UDim2.fromOffset(13, 141))
+	setCash.Text = "Set cash"
+	setCash.BackgroundColor3 = Color3.fromRGB(100, 176, 89)
+	local wipe = widget("TextButton", panel, "WipeProgress", UDim2.fromOffset(274, 36), UDim2.fromOffset(13, 187))
+	wipe.Text = "Wipe progress"
+	wipe.BackgroundColor3 = Color3.fromRGB(177, 66, 72)
+	local status = widget("TextLabel", panel, "Status", UDim2.fromOffset(274, 42), UDim2.fromOffset(13, 228))
 	status.BackgroundTransparency = 1
 	status.TextWrapped = true
 	status.TextSize = 12
 	status.Text = "Enter a player currently in this server."
 	open.Activated:Connect(function() panel.Visible = not panel.Visible end)
 	close.Activated:Connect(function() panel.Visible = false end)
-	give.Activated:Connect(function()
+	local function getTarget()
 		local name = username.Text:match("^%s*(.-)%s*$")
 		local target
 		for _, candidate in Players:GetPlayers() do
 			if candidate.Name:lower() == name:lower() then target = candidate break end
 		end
+		return target
+	end
+	setCash.Activated:Connect(function()
+		local target = getTarget()
 		local value = tonumber(amount.Text)
-		if not target or not value or value ~= value or value % 1 ~= 0 or value < 1 or value > 1000000000 then
-			status.Text = "Enter an online username and a whole amount from 1 to 1,000,000,000."
+		if not target or not value or value ~= value or value % 1 ~= 0 or value < 0 or value > 1000000000 then
+			status.Text = "Enter an online username and a whole amount from 0 to 1,000,000,000."
 			return
 		end
-		action:FireServer("AdminGiveCash", target.UserId, value)
+		action:FireServer("AdminSetCash", target.UserId, value)
+	end)
+	local pendingWipeUserId
+	local wipeConfirmationId = 0
+	wipe.Activated:Connect(function()
+		local target = getTarget()
+		if not target then
+			status.Text = "Enter the exact username of a player in this server."
+			return
+		end
+		if pendingWipeUserId ~= target.UserId then
+			pendingWipeUserId = target.UserId
+			wipeConfirmationId += 1
+			local confirmationId = wipeConfirmationId
+			wipe.Text = "Confirm wipe?"
+			status.Text = "Click again to permanently reset " .. target.Name .. "."
+			task.delay(5, function()
+				if wipe.Parent and wipeConfirmationId == confirmationId then
+					pendingWipeUserId = nil
+					wipeConfirmationId += 1
+					wipe.Text = "Wipe progress"
+				end
+			end)
+			return
+		end
+		pendingWipeUserId = nil
+		wipeConfirmationId += 1
+		wipe.Text = "Wipe progress"
+		action:FireServer("AdminWipeProgress", target.UserId)
 	end)
 	action.OnClientEvent:Connect(function(message, _, event)
 		if event == "AdminResult" then status.Text = message end

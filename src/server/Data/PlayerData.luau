@@ -26,6 +26,15 @@ local function validBoard(board)
 	if board.premiumRemainder ~= nil and not validInteger(board.premiumRemainder, 0, 4) then return false end
 	if not validInteger(board.sellRate, 1, 1e100) or not validInteger(board.buyTier, 1, #Board.tiers) then return false end
 	if type(board.slots) ~= "table" or type(board.chests) ~= "table" then return false end
+	for _, field in {"discovered", "indexClaimed"} do
+		if board[field] ~= nil then
+			if type(board[field]) ~= "table" then return false end
+			for key, value in board[field] do
+				local tier = type(key) == "string" and tonumber(key)
+				if not tier or tostring(tier) ~= key or not validInteger(tier, 1, #Board.tiers) or value ~= true then return false end
+			end
+		end
+	end
 	for key, tier in board.slots do
 		if not validInteger(key, 1, Board.capacity) or not validInteger(tier, 1, #Board.tiers) then return false end
 	end
@@ -57,6 +66,11 @@ function PlayerData.load(player)
 		if player.Parent == Players then player:Kick("Your saved data needs attention. Please try again later.") end
 		return nil
 	end
+	local board = profile.Data.board
+	board.discovered = board.discovered or {}
+	board.indexClaimed = board.indexClaimed or {}
+	board.discovered["1"] = true
+	for _, tier in board.slots do board.discovered[tostring(tier)] = true end
 	profile.OnSessionEnd:Connect(function()
 		if player.Parent == Players and not player:GetAttribute("EndingProfile") then
 			player:Kick("Your data session ended. Please rejoin.")

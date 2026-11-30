@@ -1,6 +1,6 @@
 local Board = {}
 local Currency = require(script.Parent.Currency)
-Board.capacity = 30
+Board.capacity = 34
 Board.mergeSize = 3
 Board.shardPrice = 2
 Board.dropInterval = 5
@@ -64,19 +64,29 @@ for tier = 1, 5 do
 end
 
 function Board.new()
-	return { cash = 0, shards = 0, queued = 0, ready = 0, sellRate = 1, slots = { 1 }, buyTier = 1, chests = {} }
+	return { cash = 0, shards = 0, queued = 0, ready = 0, sellRate = 1, slots = { 1 }, buyTier = 1, chests = {}, discovered = {["1"] = true}, indexClaimed = {} }
 end
 
-function Board.sortSlots(state, changed)
+function Board.discover(state, tier)
+	if state.discovered then state.discovered[tostring(tier)] = true end
+end
+
+function Board.sortSlots(state, changed, generated)
 	changed = changed or {}
 	local sorted = {}
 	for index = 1, Board.capacity do
-		if state.slots[index] then table.insert(sorted, state.slots[index]) end
+		local tier = state.slots[index]
+		if tier then
+			table.insert(sorted, {tier = tier, generated = generated and generated[index] == true})
+		end
 	end
-	table.sort(sorted, function(a, b) return a > b end)
+	table.sort(sorted, function(a, b) return a.tier > b.tier end)
 	for index = 1, Board.capacity do
-		if state.slots[index] ~= sorted[index] then changed[index] = true end
-		state.slots[index] = sorted[index]
+		local entry = sorted[index]
+		local tier = entry and entry.tier
+		if state.slots[index] ~= tier then changed[index] = true end
+		state.slots[index] = tier
+		if generated then generated[index] = entry and entry.generated or false end
 	end
 	return changed
 end
@@ -100,6 +110,7 @@ function Board.openChest(state, roll)
 		table.remove(state.chests, 1)
 		state.cash -= chest.price
 		state.slots[slot] = reward.tier
+		Board.discover(state, reward.tier)
 		local changed = Board.sortSlots(state, {[slot] = true})
 		return reward, changed
 	end
@@ -148,9 +159,13 @@ function Board.upgradeBuyTier(state)
 	return true, nextTier.label .. " unlocked in the shop!"
 end
 
-function Board.mergeAll(state)
+function Board.mergeAll(state, generated)
 	local changed = {}
 	local count = 0
+	generated = generated or {}
+	for index = 1, Board.capacity do
+		if generated[index] == nil then generated[index] = false end
+	end
 	for tier = 1, #Board.tiers - 1 do
 		local group = {}
 		for index = 1, Board.capacity do
@@ -159,9 +174,11 @@ function Board.mergeAll(state)
 				if #group == Board.mergeSize then
 					for _, slot in ipairs(group) do
 						state.slots[slot] = nil
+						generated[slot] = false
 						changed[slot] = true
 					end
 					state.slots[group[1]] = tier + 1
+					generated[group[1]] = true
 					count = count + 1
 					group = {}
 				end
@@ -170,12 +187,15 @@ function Board.mergeAll(state)
 	end
 
 	if count > 0 then
-		Board.sortSlots(state, changed)
+		Board.sortSlots(state, changed, generated)
+		for index = 1, Board.capacity do
+			if generated[index] then Board.discover(state, state.slots[index]) end
+		end
 	end
 	return changed, count
 end
 
-local function mergeIncoming(slots, tier, remaining)
+local function mergeIncoming(slots, generated, tier, remaining)
 	if not Board.tiers[tier + 1] then return 0 end
 	local matches = {}
 	for index = 1, Board.capacity do
@@ -185,13 +205,19 @@ local function mergeIncoming(slots, tier, remaining)
 	local needed = Board.mergeSize - #matches
 	if #matches == 0 or needed > remaining then return 0 end
 	-- Incoming units complete the group without occupying extra pads.
-	for _, match in matches do slots[match] = nil end
+	for _, match in matches do
+		slots[match] = nil
+		generated[match] = false
+	end
 	slots[matches[1]] = tier + 1
+	generated[matches[1]] = true
 	return needed
 end
 
 local function planPurchase(state, quantity)
-	local preview = { slots = table.clone(state.slots) }
+	local preview = { slots = table.clone(state.slots), discovered = {} }
+	local generated = {}
+	for index = 1, Board.capacity do generated[index] = false end
 	local tier = state.buyTier or 1
 	local bought, merged = 0, 0
 	while bought < quantity do
@@ -204,21 +230,28 @@ local function planPurchase(state, quantity)
 		end
 		if empty then
 			preview.slots[empty] = tier
+			generated[empty] = true
 			bought += 1
 		else
-			local _, count = Board.mergeAll(preview)
+			local _, count = Board.mergeAll(preview, generated)
 			if count > 0 then
 				merged += count
 			else
-				local incoming = mergeIncoming(preview.slots, tier, quantity - bought)
+				local incoming = mergeIncoming(preview.slots, generated, tier, quantity - bought)
 				if incoming == 0 then break end
 				bought += incoming
 				merged += 1
 			end
 		end
 	end
-	if bought > 0 then Board.sortSlots(preview) end
-	return preview.slots, bought, merged
+	if bought > 0 then
+		Board.sortSlots(preview, nil, generated)
+		table.clear(preview.discovered)
+		for index = 1, Board.capacity do
+			if generated[index] then Board.discover(preview, preview.slots[index]) end
+		end
+	end
+	return preview.slots, bought, merged, preview.discovered
 end
 
 function Board.quoteBuy(state, quantity)
@@ -283,7 +316,7 @@ end
 function Board.buy(state, quantity, quotedPrice)
 	if quantity == nil then quantity = 1 end
 	if not table.find(Board.buyQuantities, quantity) then return nil, "Choose a buy quantity" end
-	local slots, bought, merged = planPurchase(state, quantity)
+	local slots, bought, merged, discovered = planPurchase(state, quantity)
 	if bought == 0 then return nil, "Plot full. No matching units can merge." end
 	local tier = Board.tiers[state.buyTier or 1]
 	local price = bought * tier.buyPrice
@@ -295,6 +328,7 @@ function Board.buy(state, quantity, quotedPrice)
 		if slots[index] ~= state.slots[index] then table.insert(changed, index) end
 	end
 	state.slots = slots
+	for tier in discovered do state.discovered[tier] = true end
 	state.cash -= price
 
 	local message = "Bought " .. bought .. " × " .. tier.label
