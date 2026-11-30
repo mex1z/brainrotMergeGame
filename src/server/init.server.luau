@@ -9,8 +9,10 @@ local Currency = require(ReplicatedStorage.Shared.Currency)
 local Map = require(script.TycoonMap)
 local Passes = require(script.Passes)
 local ShardPhysics = require(script.ShardPhysics)
+local PlayerData = require(script.PlayerData)
 local templates = ServerStorage:WaitForChild("Characters")
 local sessions = {}
+local loading = {}
 local dropRandom = Random.new()
 local plots = Map.load(workspace, Board.capacity, #Board.tiers)
 for _, plot in plots do
@@ -194,7 +196,11 @@ end)
 local adminUserId = 2470464591
 
 local function join(player)
-	if sessions[player] then return end
+	if sessions[player] or loading[player] then return end
+	loading[player] = true
+	local profile = PlayerData.load(player)
+	loading[player] = nil
+	if not profile then return end
 	local plot
 	for _, candidate in plots do
 		if not candidate.owner then
@@ -203,6 +209,7 @@ local function join(player)
 		end
 	end
 	if not plot then
+		PlayerData.release(player, profile)
 		player:Kick("All eight tycoon plots are occupied.")
 		return
 	end
@@ -212,7 +219,7 @@ local function join(player)
 	loot.Name = "Drops"
 	loot.Parent = plot.model
 	local session = {
-		plot = plot, board = Board.new(), loot = loot, shardPhysics = ShardPhysics.new(plot, loot),
+		plot = plot, board = profile.Data.board, profile = profile, loot = loot, shardPhysics = ShardPhysics.new(plot, loot),
 		nextDrop = {},
 		lastBuy = -math.huge, lastUpgrade = -math.huge, onMerge = false,
 		stepButtonStates = {},
@@ -254,13 +261,14 @@ local function join(player)
 		action:FireClient(player, "Sell speed upgraded!", false)
 	end)
 	refreshSale(player,session)
-	renderSlot(session, 1)
+	for index = 1, Board.capacity do renderSlot(session, index) end
 	Map.updateMerge(plot, session.board.slots, #Board.tiers)
+	Map.updateBuyTier(plot, Board.tiers[session.board.buyTier], Board.tiers[session.board.buyTier + 1])
 	player:SetAttribute("Cash", session.board.cash)
 	player:SetAttribute("Shards", session.board.shards)
 	player:SetAttribute("PlotName", plot.vacantLabel)
 	player:SetAttribute("BuyTier", session.board.buyTier)
-	player:SetAttribute("ChestQueue", "")
+	player:SetAttribute("ChestQueue", "0:" .. table.concat(session.board.chests, ","))
 	refreshBuyQuotes(player, session.board)
 
 	local function placeCharacter(character)
@@ -463,6 +471,7 @@ Players.PlayerRemoving:Connect(function(player)
 	local session = sessions[player]
 	if not session then return end
 	sessions[player] = nil
+	PlayerData.release(player, session.profile)
 	session.characterConnection:Disconnect()
 	session.upgradePrompt:Destroy()
 	session.loot:Destroy()
@@ -481,7 +490,7 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 Players.PlayerAdded:Connect(join)
-for _, player in Players:GetPlayers() do join(player) end
+for _, player in Players:GetPlayers() do task.spawn(join, player) end
 
 while true do
 	local elapsed = task.wait(0.05)

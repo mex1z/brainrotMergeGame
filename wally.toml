@@ -1,0 +1,8 @@
+[package]
+name = "dell/mergeslop"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+
+[server-dependencies]
+ProfileStore = "2jammers/profilestore@0.1.0"
