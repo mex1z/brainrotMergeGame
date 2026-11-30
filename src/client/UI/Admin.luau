@@ -1,7 +1,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local player = Players.LocalPlayer
-local action = ReplicatedStorage:WaitForChild("BoardAction")
+local action = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"):WaitForChild("BoardAction")
 
 local function showPanel()
 	if player:GetAttribute("IsAdmin") ~= true or player.PlayerGui:FindFirstChild("CashAdmin") then return end

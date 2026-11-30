@@ -97,3 +97,14 @@ npx roblox-optimum --check <files>
 ```
 
 It exits 1 when a file has findings, and each finding names the line and the replacement.
+
+## Token Discipline (Critical for AI Efficiency)
+
+- **Targeted Reading:** ALWAYS use `get_script_source` with `startLine` and `endLine`. First run `get_script_outline`, then read only the exact needed range. Full reads are forbidden except for files under 100 lines.
+- **Targeted Searching:** Use `grep_scripts` instead of reading whole files to find information.
+- **Caching:** After a `get_script_source` or `edit_script_lines` call, capture and pass the returned `knownHash` on the next call to the same script.
+- **Post-Edit:** After an edit, only re-read the `affectedLines:[start,end]` range.
+- **Sub-agents:** Use sub-agents ONLY for genuinely independent tasks. Provide a narrow brief with concrete paths and expected output.
+- **Conciseness:** Do not repeat code you just read in your reasoning or final answer.
+- **Workflow:** Tasks must be small and specific. Ask for clarification if a task is too vague.
+````

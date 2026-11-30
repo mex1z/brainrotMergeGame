@@ -110,10 +110,16 @@ function Board.deposit(state)
 	state.shards = 0
 end
 
-function Board.convert(state, seconds, multiplier)
+function Board.convert(state, seconds, multiplier, premium)
 	local amount = math.min(state.queued, seconds * state.sellRate)
 	state.queued -= amount
-	state.ready += amount * Board.shardPrice * (multiplier or 1)
+	local earned = amount * Board.shardPrice * (multiplier or 1)
+	if premium then
+		local bonus = earned + (state.premiumRemainder or 0)
+		earned += math.floor(bonus / 5)
+		state.premiumRemainder = bonus % 5
+	end
+	state.ready += earned
 end
 
 function Board.claim(state)
@@ -122,7 +128,7 @@ function Board.claim(state)
 end
 
 function Board.upgradeCost(state)
-	return math.round(25 * (1.6 ^ ((state.sellRate or 1) - 1)))
+	return math.round(25 * (state.sellRate or 1) ^ 1.3)
 end
 
 function Board.upgradeGain(state)

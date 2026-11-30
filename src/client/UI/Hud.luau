@@ -1,5 +1,5 @@
 local Icons = require(script.Parent.PackIcons)
-local Currency = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Currency"))
+local Currency = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Currency"))
 
 local Hud = {}
 local night = Color3.fromRGB(19, 29, 48)
@@ -213,6 +213,12 @@ function Hud.create(quantities, chestConfig)
 	local wallet = make("Frame", leftRail, "Wallet", UDim2.fromOffset(280, 97), UDim2.fromOffset(0, 0))
 	local cash = currency(wallet, "Cash", 0, gold)
 	local shards = currency(wallet, "Shards", 144, blue)
+	local premium = make("TextButton", leftRail, "Premium", UDim2.fromOffset(155, 36), UDim2.fromOffset(0, 194))
+	premium.Text = ""
+	local premiumFrame = make("Frame", premium, "IconFrame", UDim2.fromOffset(36, 36), UDim2.fromOffset(0, 0))
+	skin(premiumFrame, gold, 10, night)
+	Icons.draw("Premium", premiumFrame, 25, UDim2.fromOffset(5, 5))
+	text(premium, "Bonus", "+20% Sell", UDim2.fromOffset(112, 36), UDim2.fromOffset(44, 0), 15, white, true)
 	local seller = make("Frame", wallet, "Seller", UDim2.fromOffset(280, 28), UDim2.fromOffset(0, 68))
 	skin(seller, night, 10, outline)
 	local selling = text(seller, "Selling", "", UDim2.fromOffset(156, 28), UDim2.fromOffset(10, 0), 11, soft)
@@ -257,7 +263,7 @@ function Hud.create(quantities, chestConfig)
 	flare.ImageTransparency = 1
 
 	return {
-		gui = gui, cash = cash, shards = shards, selling = selling, claim = claim, hint = hint, buy = buy,
+		gui = gui, cash = cash, shards = shards, selling = selling, claim = claim, hint = hint, buy = buy, premium = premium,
 		flare = flare, choices = choices, chest = chestPanel(root, leftRail, chestConfig),
 		recycle = recyclePanel(root, leftRail),
 	}

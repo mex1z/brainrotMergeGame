@@ -59,45 +59,13 @@ end
 function ShardPhysics.add(state, slot, value, color, chestTier)
 	if #state.drops >= ShardPhysics.capacity then return false end
 	local path = state.paths[slot]
-	local part = Instance.new("Part")
-	part.Name = if chestTier then "BeltChest" else "Shard"
-	part.Size = Vector3.one * diameter
-	part.Color = color
-	part.Material = if chestTier then Enum.Material.SmoothPlastic else Enum.Material.Neon
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanTouch = false
-	part.CanQuery = false
-	if chestTier then
-		local rim = Instance.new("SelectionBox")
-		rim.Adornee = part
-		rim.Color3 = Color3.fromRGB(255, 204, 110)
-		rim.LineThickness = 0.045
-		rim.Parent = part
-		for _, face in {Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Top, Enum.NormalId.Left, Enum.NormalId.Right} do
-			local surface = Instance.new("SurfaceGui")
-			surface.Face = face
-			surface.PixelsPerStud = 50
-			surface.LightInfluence = 0.15
-			surface.Parent = part
-			local seal = Instance.new("TextLabel")
-			seal.BackgroundTransparency = 1
-			seal.Size = UDim2.fromScale(1, 1)
-			seal.Text = "◆"
-			seal.Font = Enum.Font.GothamBlack
-			seal.TextScaled = true
-			seal.TextColor3 = rim.Color3
-			seal.Parent = surface
-		end
-	end
+	state.nextId = (state.nextId or 0) + 1
 	local drop = {
-		part = part, value = value, chestTier = chestTier, path = path, segment = path.segments[1],
+		id = state.nextId, color = color, value = value, chestTier = chestTier, path = path, segment = path.segments[1],
 		distance = 0, lateral = 0, hop = 0, verticalSpeed = 0,
 		shove = 0, slide = 0, velocity = zero, spin = 0,
 	}
 	updateBeltPosition(drop)
-	part.Position = drop.position
-	part.Parent = state.folder
 	table.insert(state.drops, drop)
 	return true
 end
@@ -205,33 +173,51 @@ end
 
 function ShardPhysics.step(state, elapsed, pickupPosition, chestSpace)
 	local drops, tray = state.drops, state.tray
-	if #drops == 0 then return 0, {} end
+	if #drops == 0 then return 0, {}, {} end
 	local simulated = math.min(elapsed, 0.15)
 	local steps = math.max(1, math.ceil(simulated / 0.04))
 	local dt = simulated / steps
 	for _ = 1, steps do
 		for _, drop in drops do advance(drop, state, dt) end
-		for index, first in drops do
-			for other = index + 1, #drops do bump(first, drops[other], tray) end
+		local cells = {}
+		for _, drop in drops do
+			local x = math.floor(drop.position.X / diameter)
+			local z = math.floor(drop.position.Z / diameter)
+			for dx = -1, 1 do
+				for dz = -1, 1 do
+					local column = cells[x + dx]
+					local nearby = column and column[z + dz]
+					if nearby then
+						for _, other in nearby do bump(other, drop, tray) end
+					end
+				end
+			end
+			cells[x] = cells[x] or {}
+			cells[x][z] = cells[x][z] or {}
+			table.insert(cells[x][z], drop)
 		end
 	end
 	local collected = 0
 	local chests = {}
+	local pickups = {}
 	for index = #drops, 1, -1 do
 		local drop = drops[index]
 		local offset = pickupPosition and (pickupPosition - drop.position)
 		if offset and math.abs(offset.Y) <= 6
 			and horizontal(offset).Magnitude <= pickupRadius
 			and (not drop.chestTier or #chests < (chestSpace or 0)) then
-			if drop.chestTier then table.insert(chests, drop.chestTier) else collected += drop.value end
-			drop.part:Destroy()
+			if drop.chestTier then
+				table.insert(chests, drop.chestTier)
+			else
+				collected += drop.value
+				table.insert(pickups, {position = drop.position, value = drop.value, color = drop.color})
+			end
 			table.remove(drops, index)
 		else
 			drop.spin += planarVelocity(drop).Magnitude * simulated
-			drop.part.CFrame = CFrame.new(drop.position) * CFrame.Angles(drop.spin, drop.spin * 0.6, math.pi / 4)
 		end
 	end
-	return collected, chests
+	return collected, chests, pickups
 end
 
 return ShardPhysics

@@ -1,5 +1,5 @@
 local Map = {}
-local Currency = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Currency"))
+local Currency = require(game:GetService("ReplicatedStorage").Shared.Modules.Currency)
 
 function Map.part(parent, name, size, cf, color)
 	local part = Instance.new("Part")
@@ -182,6 +182,7 @@ function Map.load(world, capacity, maxTier)
 				table.insert(route,frame:PointToWorldSpace(Vector3.new(x,y,z)))
 			end
 			point(pos.X,pos.Y+2,pos.Z)
+			if pos.Y - q.Y > 5 then point(pos.X,q.Y+1,pos.Z) end
 			point(pos.X,q.Y+1,q.Z)
 			point(0,q.Y+1,q.Z)
 			for _,belt in plot.centers do

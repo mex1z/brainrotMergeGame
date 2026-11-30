@@ -1,16 +1,28 @@
 local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-require(script:WaitForChild("Admin"))
+local uiModules = script:WaitForChild("UI")
+local shared = ReplicatedStorage:WaitForChild("Shared")
+local modules = shared:WaitForChild("Modules")
+
+require(uiModules:WaitForChild("Admin"))
 
 local player = Players.LocalPlayer
-local Board = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Board"))
-local Currency = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Currency"))
-local Hud = require(script:WaitForChild("Hud"))
-local action = ReplicatedStorage:WaitForChild("BoardAction")
+local Board = require(modules:WaitForChild("Board"))
+local Currency = require(modules:WaitForChild("Currency"))
+local Hud = require(uiModules:WaitForChild("Hud"))
+local action = shared:WaitForChild("Remotes"):WaitForChild("BoardAction")
 local ui = Hud.create(Board.buyQuantities, Board.chest)
 ui.gui.Parent = player:WaitForChild("PlayerGui")
+ui.premium.Visible = player.MembershipType ~= Enum.MembershipType.Premium
+player:GetPropertyChangedSignal("MembershipType"):Connect(function()
+	ui.premium.Visible = player.MembershipType ~= Enum.MembershipType.Premium
+end)
+ui.premium.Activated:Connect(function()
+	MarketplaceService:PromptPremiumPurchase(player)
+end)
 
 local notice
 local animation

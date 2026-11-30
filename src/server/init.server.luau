@@ -4,12 +4,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local TweenService = game:GetService("TweenService")
 
-local Board = require(ReplicatedStorage.Shared.Board)
-local Currency = require(ReplicatedStorage.Shared.Currency)
-local Map = require(script.TycoonMap)
-local Passes = require(script.Passes)
-local ShardPhysics = require(script.ShardPhysics)
-local PlayerData = require(script.PlayerData)
+local Board = require(ReplicatedStorage.Shared.Modules.Board)
+local Currency = require(ReplicatedStorage.Shared.Modules.Currency)
+local Map = require(script.Systems.TycoonMap)
+local Passes = require(script.Services.Passes)
+local ShardPhysics = require(script.Systems.ShardPhysics)
+local PlayerData = require(script.Data.PlayerData)
 local templates = ServerStorage:WaitForChild("Characters")
 local sessions = {}
 local loading = {}
@@ -19,9 +19,9 @@ for _, plot in plots do
 	Map.updateBuyTier(plot, Board.tiers[1], Board.tiers[2])
 end
 
-local action = Instance.new("RemoteEvent")
-action.Name = "BoardAction"
-action.Parent = ReplicatedStorage
+local remotes = ReplicatedStorage.Shared.Remotes
+local dropVisuals = remotes.DropVisuals
+local action = remotes.BoardAction
 
 local function addNameplate(unit, pad, extent, form)
 	local badge = Instance.new("BillboardGui")
@@ -85,12 +85,19 @@ local function renderSlot(session, index)
 	unit:PivotTo(unit:GetPivot() + (center - bounds.Position))
 	addNameplate(unit, pad, extent, form)
 	unit.Parent = pad
-	session.nextDrop[index] = os.clock() + Board.dropInterval
+	session.nextDrop[index] = os.clock() + dropRandom:NextNumber(4.5, 5.5)
 end
 
 local function dropShard(session, index)
 	local tier = Board.tiers[session.board.slots[index]]
-	local color = if tier.shards > 1 then Color3.fromRGB(255, 197, 82) else Color3.fromRGB(141, 249, 117)
+	local tierColors = {
+		Color3.fromRGB(92, 220, 98), Color3.fromRGB(75, 191, 245),
+		Color3.fromRGB(194, 117, 245), Color3.fromRGB(255, 178, 72),
+		Color3.fromRGB(255, 102, 138),
+	}
+	local base = tierColors[tier.tier]
+	local color = if tier.stars == 1 then base:Lerp(Color3.new(1, 1, 1), 0.4)
+		elseif tier.stars == 3 then base:Lerp(Color3.new(0, 0, 0), 0.3) else base
 	if not ShardPhysics.add(session.shardPhysics, index, tier.shards, color) then return false end
 	local boxCount = #session.board.chests
 	for _, drop in session.shardPhysics.drops do
@@ -492,6 +499,7 @@ end)
 Players.PlayerAdded:Connect(join)
 for _, player in Players:GetPlayers() do task.spawn(join, player) end
 
+local visualClock = 0
 while true do
 	local elapsed = task.wait(0.05)
 	local now = os.clock()
@@ -503,7 +511,7 @@ while true do
 			local seconds = math.floor(session.saleClock)
 			if seconds > 0 then
 				local pass = Passes.multipliers[session.multiplierLevel]
-				Board.convert(board, seconds, if pass then pass.multiplier else 1)
+				Board.convert(board, seconds, if pass then pass.multiplier else 1, player.MembershipType == Enum.MembershipType.Premium)
 				if session.autoClaim then Board.claim(board) end
 				session.saleClock = if board.queued == 0 then 0 else session.saleClock - seconds
 				refreshSale(player,session)
@@ -514,12 +522,13 @@ while true do
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local position = if root and humanoid and humanoid.Health > 0 then root.Position else nil
 		local pickupPosition = position
-		local collected, chests = ShardPhysics.step(session.shardPhysics, elapsed, pickupPosition, Board.chest.pendingLimit - #board.chests)
+		local collected, chests, pickups = ShardPhysics.step(session.shardPhysics, elapsed, pickupPosition, Board.chest.pendingLimit - #board.chests)
 		if #chests > 0 then
 			for _, tier in chests do table.insert(board.chests, tier) end
 			session.chestRevision += 1
 			player:SetAttribute("ChestQueue", tostring(session.chestRevision) .. ":" .. table.concat(board.chests, ","))
 		end
+		if #pickups > 0 then dropVisuals:FireClient(player, "Pickup", pickups) end
 		if collected > 0 then
 			local firstPickup = session.board.shards == 0
 			session.board.shards += collected
@@ -529,7 +538,7 @@ while true do
 		updateInteractions(player, session, position)
 		for index, due in session.nextDrop do
 			if now >= due and dropShard(session, index) then
-				session.nextDrop[index] = now + Board.dropInterval
+				session.nextDrop[index] = now + dropRandom:NextNumber(4.5, 5.5)
 			end
 		end
 		local full = #session.shardPhysics.drops >= ShardPhysics.capacity
@@ -537,5 +546,17 @@ while true do
 			session.full = full
 			session.plot.catcherStatus.Visible = full
 		end
+	end
+	visualClock += elapsed
+	if visualClock >= 0.2 then
+		visualClock = 0
+		local snapshot = {}
+		for owner, session in sessions do
+			for _, drop in session.shardPhysics.drops do
+				table.insert(snapshot, {key = tostring(owner.UserId) .. ":" .. tostring(drop.id), position = drop.position,
+					color = drop.color, chest = drop.chestTier ~= nil, spin = drop.spin})
+			end
+		end
+		dropVisuals:FireAllClients("Snapshot", snapshot)
 	end
 end
