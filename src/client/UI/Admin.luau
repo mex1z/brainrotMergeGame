@@ -1,4 +1,5 @@
 local Players = game:GetService("Players")
+local Icons = require(script.Parent.PackIcons)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local player = Players.LocalPlayer
 local action = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"):WaitForChild("BoardAction")
@@ -44,6 +45,7 @@ local function showPanel()
 	title.BackgroundTransparency = 1
 	local close = widget("TextButton", panel, "Close", UDim2.fromOffset(36, 32), UDim2.fromOffset(250, 10))
 	close.Text = "×"
+	Icons.close(close)
 	local username = widget("TextBox", panel, "Username", UDim2.fromOffset(274, 38), UDim2.fromOffset(13, 49))
 	username.PlaceholderText = "Exact username"
 	username.PlaceholderColor3 = Color3.fromRGB(170, 184, 205)

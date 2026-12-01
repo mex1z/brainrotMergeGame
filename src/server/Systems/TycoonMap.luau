@@ -115,11 +115,12 @@ function Map.load(world, capacity, maxTier)
 		for _, item in model:GetDescendants() do
 			if item:IsA("BasePart") then item.Anchored = true end
 		end
-		local plot = { model = model, pads = {}, sides = {}, centers = {}, routes = {} }
+		local plot = { model = model, pads = {}, exclusivePads = {}, sides = {}, centers = {}, routes = {} }
 		for _, p in model:GetChildren() do
 			if not p:IsA("BasePart") then continue end
 			local color = p.BrickColor.Name
 			if color == "Copper" then table.insert(plot.pads, p)
+			elseif color == "Gold" then table.insert(plot.exclusivePads, p)
 			elseif color == "Medium blue" then plot.tray = p
 			elseif color == "Dark stone grey" then
 				if p.Size.X > 20 then table.insert(plot.sides, p)
@@ -168,7 +169,14 @@ function Map.load(world, capacity, maxTier)
 		end
 		for _,p in plot.centers do p.Name = "MainConveyor" end
 		table.sort(plot.centers,function(a,b) return coords(a).Z < coords(b).Z end)
-		for k,p in plot.pads do
+		table.sort(plot.exclusivePads, function(a, b)
+			local left, right = coords(a), coords(b)
+			if math.abs(left.Z - right.Z) > 0.1 then return left.Z > right.Z end
+			return left.X < right.X
+		end)
+		local routePads = table.clone(plot.pads)
+		for index, pad in plot.exclusivePads do routePads[capacity + index] = pad end
+		for k,p in routePads do
 			local pos = coords(p)
 			local feeder, best
 			for _,f in plot.sides do

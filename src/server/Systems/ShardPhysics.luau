@@ -171,7 +171,7 @@ local function bump(first, second, tray)
 	push(second, tray, separation, impulse, lift)
 end
 
-function ShardPhysics.step(state, elapsed, pickupPosition, chestSpace)
+function ShardPhysics.step(state, elapsed, pickupPosition, chestSpace, autoCollect)
 	local drops, tray = state.drops, state.tray
 	if #drops == 0 then return 0, {}, {} end
 	local simulated = math.min(elapsed, 0.15)
@@ -203,8 +203,8 @@ function ShardPhysics.step(state, elapsed, pickupPosition, chestSpace)
 	for index = #drops, 1, -1 do
 		local drop = drops[index]
 		local offset = pickupPosition and (pickupPosition - drop.position)
-		if offset and math.abs(offset.Y) <= 6
-			and horizontal(offset).Magnitude <= pickupRadius
+		if (autoCollect or (offset and math.abs(offset.Y) <= 6
+			and horizontal(offset).Magnitude <= pickupRadius))
 			and (not drop.chestTier or #chests < (chestSpace or 0)) then
 			if drop.chestTier then
 				table.insert(chests, drop.chestTier)

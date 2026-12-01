@@ -1,3 +1,4 @@
+local TweenService = game:GetService("TweenService")
 local Icon = {}
 
 local images = {
@@ -7,6 +8,8 @@ local images = {
 	Chest = "rbxassetid://96708397678076",
 	Cart = "rbxassetid://108053068355583",
 	Backpack = "rbxassetid://134578100066017",
+	Rebirth = "rbxassetid://105471861453557",
+	Plus = "rbxassetid://73131040548841",
 }
 
 local frames = {
@@ -31,6 +34,85 @@ end
 
 function Icon.frame(key)
 	return frames[key]
+end
+
+function Icon.close(button)
+	button.Text = ""
+	local image = Instance.new("ImageLabel")
+	image.Name = "CloseIcon"
+	image.BackgroundTransparency = 1
+	image.AnchorPoint = Vector2.new(0.5, 0.5)
+	image.Position = UDim2.fromScale(0.5, 0.5)
+	image.Size = UDim2.fromScale(0.8, 0.8)
+	image.ScaleType = Enum.ScaleType.Fit
+	image.Image = "rbxassetid://129865263664057"
+	image.ZIndex = button.ZIndex + 1
+	image.Parent = button
+end
+
+function Icon.hover(button, icon)
+	local parent = icon.Parent
+	local position = icon.Position
+	local size = icon.Size
+	icon.AnchorPoint = Vector2.new(0.5, 0.5)
+	icon.Position = UDim2.new(position.X.Scale + size.X.Scale / 2, position.X.Offset + size.X.Offset / 2, position.Y.Scale + size.Y.Scale / 2, position.Y.Offset + size.Y.Offset / 2)
+	icon.ZIndex = 3
+	local clip = Instance.new("Frame")
+	clip.Size = UDim2.fromScale(1, 1)
+	clip.BackgroundTransparency = 1
+	clip.ClipsDescendants = true
+	clip.ZIndex = 2
+	clip.Parent = parent
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, if parent.Name == "IconFrame" then 10 else 13)
+	corner.Parent = clip
+	local rays = Instance.new("Frame")
+	rays.Name = "HoverRays"
+	rays.AnchorPoint = Vector2.new(0.5, 0.5)
+	rays.Position = icon.Position
+	rays.Size = UDim2.fromScale(1, 1)
+	rays.Position = UDim2.fromScale(0.5, 0.5)
+	rays.BackgroundTransparency = 1
+	rays.Visible = false
+	rays.ZIndex = 2
+	rays.Parent = clip
+	for angle = 0, 315, 45 do
+		local direction = Instance.new("Frame")
+		direction.AnchorPoint = Vector2.new(0.5, 0.5)
+		direction.Position = UDim2.fromScale(0.5, 0.5)
+		direction.Size = UDim2.fromScale(1, 1)
+		direction.BackgroundTransparency = 1
+		direction.Rotation = angle
+		direction.ZIndex = 2
+		direction.Parent = rays
+		local ray = Instance.new("ImageLabel")
+		ray.AnchorPoint = Vector2.new(0, 0.5)
+		ray.Position = UDim2.fromScale(0.5, 0.5)
+		ray.Size = UDim2.fromScale(0.54, 0.32)
+		ray.BackgroundTransparency = 1
+		ray.Image = "rbxassetid://133299134587213"
+		ray.ImageTransparency = 0.65
+		ray.ZIndex = 2
+		ray.Parent = direction
+	end
+	local iconScale = Instance.new("UIScale")
+	iconScale.Parent = icon
+	local wobble = TweenService:Create(icon, TweenInfo.new(0.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = 10})
+	local spin = TweenService:Create(rays, TweenInfo.new(3, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360})
+	button.MouseEnter:Connect(function()
+		rays.Visible = true
+		icon.Rotation = -10
+		TweenService:Create(iconScale, TweenInfo.new(0.15), {Scale = 1.12}):Play()
+		wobble:Play()
+		spin:Play()
+	end)
+	button.MouseLeave:Connect(function()
+		wobble:Cancel()
+		spin:Cancel()
+		rays.Visible = false
+		TweenService:Create(icon, TweenInfo.new(0.15), {Rotation = 0}):Play()
+		TweenService:Create(iconScale, TweenInfo.new(0.15), {Scale = 1}):Play()
+	end)
 end
 
 return Icon

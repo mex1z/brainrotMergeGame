@@ -1,4 +1,5 @@
 local Icons = require(script.Parent.PackIcons)
+local MenuWindows = require(script.Parent.MenuWindows)
 local Currency = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Currency"))
 
 local Hud = {}
@@ -63,12 +64,12 @@ local function button(parent, name, value, size, position, color, textColor)
 	return item
 end
 
-local function currency(parent, name, x, color)
-	local card = make("Frame", parent, name, UDim2.fromOffset(136, 60), UDim2.fromOffset(x, 0))
-	skin(card, panel, 14, outline)
-	Icons.draw(name, card, 32, UDim2.fromOffset(7, 14))
-	text(card, "Caption", string.upper(name), UDim2.fromOffset(84, 14), UDim2.fromOffset(43, 8), 10, soft)
-	local value = text(card, "Amount", "", UDim2.fromOffset(86, 26), UDim2.fromOffset(43, 23), 23, color, true)
+local function currency(parent, name, y, color)
+	local card = make("Frame", parent, name, UDim2.fromOffset(160, 34), UDim2.fromOffset(0, y))
+	Icons.draw(name, card, 30, UDim2.fromOffset(0, 2))
+	local value = text(card, "Amount", "", UDim2.fromOffset(126, 30), UDim2.fromOffset(34, 2), 23, color, true)
+	value.TextStrokeColor3 = night
+	value.TextStrokeTransparency = 0
 	value.TextScaled = true
 	local limit = Instance.new("UITextSizeConstraint")
 	limit.MaxTextSize = 23
@@ -78,12 +79,16 @@ end
 
 local function chestPanel(root, leftRail, config)
 	local violet = Color3.fromRGB(100, 69, 168)
-	local badge = make("TextButton", leftRail, "PendingChests", UDim2.fromOffset(155, 36), UDim2.fromOffset(0, 106))
+	local badge = make("TextButton", leftRail, "PendingChests", UDim2.fromOffset(100, 50), UDim2.fromOffset(0, 106))
 	badge.Text = ""
-	local badgeFrame = make("Frame", badge, "IconFrame", UDim2.fromOffset(36, 36), UDim2.fromOffset(0, 0))
+	local badgeFrame = make("Frame", badge, "IconFrame", UDim2.fromOffset(50, 50), UDim2.fromOffset(0, 0))
 	skin(badgeFrame, violet, 10, night)
-	Icons.draw("Chest", badgeFrame, 25, UDim2.fromOffset(5, 5))
-	local count = text(badge, "Count", "0 Boxes", UDim2.fromOffset(112, 36), UDim2.fromOffset(44, 0), 15, white, true)
+	local chestIcon = Icons.draw("Chest", badgeFrame, 36, UDim2.fromOffset(7, 7))
+	Icons.hover(badge, chestIcon)
+	local count = text(badge, "Count", "0", UDim2.fromOffset(45, 50), UDim2.fromOffset(57, 0), 24, white, true)
+	count.Font = Enum.Font.LuckiestGuy
+	count.TextStrokeColor3 = night
+	count.TextStrokeTransparency = 0
 	badge.Visible = false
 
 	local overlay = make("Frame", root, "ChestOverlay", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
@@ -116,6 +121,7 @@ local function chestPanel(root, leftRail, config)
 	titleLimit.Parent = title
 	text(header, "Subtitle", "Unlock for one reward", UDim2.fromOffset(198, 20), UDim2.fromOffset(72, 43), 13, white)
 	local close = button(header, "Close", "×", UDim2.fromOffset(34, 34), UDim2.fromOffset(273, 18), panel, white)
+	Icons.close(close)
 
 	local rows = {}
 	for index = 1, 3 do
@@ -169,6 +175,7 @@ local function recyclePanel(root, leftRail)
 	fit()
 	local title = text(window, "Title", "Recycle a brainrot", UDim2.fromOffset(260, 35), UDim2.fromOffset(14, 12), 22, white, true)
 	local close = button(window, "Close", "×", UDim2.fromOffset(34, 34), UDim2.fromOffset(292, 12), panel, white)
+	Icons.close(close)
 	local info = text(window, "Info", "Choose one to clear a pad and get 50% of its buy value back.", UDim2.fromOffset(312, 34), UDim2.fromOffset(14, 52), 12, soft)
 	info.TextWrapped = true
 	local list = make("ScrollingFrame", window, "BrainrotList", UDim2.fromOffset(312, 220), UDim2.fromOffset(14, 92))
@@ -198,7 +205,7 @@ local function recyclePanel(root, leftRail)
 	return {open = open, overlay = overlay, close = close, list = list, selected = selected, confirm = confirm, rows = {}, selection = nil, lastData = nil}
 end
 
-function Hud.create(quantities, chestConfig)
+function Hud.create(chestConfig)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "MergeHUD"
 	gui.ResetOnSpawn = false
@@ -215,10 +222,27 @@ function Hud.create(quantities, chestConfig)
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRail)
 	fitRail()
-	local wallet = make("Frame", leftRail, "Wallet", UDim2.fromOffset(280, 97), UDim2.fromOffset(0, 0))
-	local cash = currency(wallet, "Cash", 0, gold)
-	local shards = currency(wallet, "Shards", 144, blue)
-	local premium = make("TextButton", root, "Premium", UDim2.fromOffset(155, 36), UDim2.new(1, -14, 1, -14))
+	local wallet = make("Frame", root, "Wallet", UDim2.fromOffset(160, 68), UDim2.fromScale(0.015, 0.98))
+	wallet.AnchorPoint = Vector2.new(0, 1)
+	local walletScale = Instance.new("UIScale")
+	walletScale.Parent = wallet
+	local function fitWallet()
+		local viewport = root.AbsoluteSize
+		walletScale.Scale = 1.5 * math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.45, 1)
+	end
+	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitWallet)
+	fitWallet()
+	local cash = currency(wallet, "Cash", 34, gold)
+	local shards = currency(wallet, "Shards", 0, blue)
+	local cashPlus = make("ImageButton", cash.Parent, "BuyCash", UDim2.fromOffset(16, 16), UDim2.fromOffset(0, 9))
+	cashPlus.Image = "rbxassetid://73131040548841"
+	cashPlus.ScaleType = Enum.ScaleType.Fit
+	local function positionCashPlus()
+		cashPlus.Position = UDim2.fromOffset(34 + math.min(cash.TextBounds.X, cash.AbsoluteSize.X) + 4, 9)
+	end
+	cash:GetPropertyChangedSignal("TextBounds"):Connect(positionCashPlus)
+	positionCashPlus()
+	local premium = make("TextButton", root, "Premium", UDim2.fromOffset(155, 36), UDim2.fromScale(0.985, 0.98))
 	premium.AnchorPoint = Vector2.new(1, 1)
 	premium.Text = ""
 	local premiumScale = Instance.new("UIScale")
@@ -231,8 +255,13 @@ function Hud.create(quantities, chestConfig)
 	fitPremium()
 	local premiumFrame = make("Frame", premium, "IconFrame", UDim2.fromOffset(36, 36), UDim2.fromOffset(0, 0))
 	skin(premiumFrame, gold, 10, night)
-	Icons.draw("Premium", premiumFrame, 25, UDim2.fromOffset(5, 5))
-	text(premium, "Bonus", "+20% Sell", UDim2.fromOffset(112, 36), UDim2.fromOffset(44, 0), 15, white, true)
+	local premiumIcon = Icons.draw("Premium", premiumFrame, 25, UDim2.fromOffset(5, 5))
+	Icons.hover(premium, premiumIcon)
+	local premiumText = text(premium, "Bonus", "+20% Sell", UDim2.fromOffset(112, 36), UDim2.fromOffset(-4, 0), 15, white, true)
+	premiumText.TextXAlignment = Enum.TextXAlignment.Right
+	premiumText.TextStrokeColor3 = night
+	premiumText.TextStrokeTransparency = 0
+	premiumFrame.Position = UDim2.new(1, -36, 0, 0)
 
 	local shopToggle = button(root, "ShopOpen", "SHOP", UDim2.fromOffset(170, 44), UDim2.new(1, -14, 0.5, 42), gold, ink)
 	shopToggle.AnchorPoint = Vector2.new(1, 0.5)
@@ -246,7 +275,11 @@ function Hud.create(quantities, chestConfig)
 	shopToggleScale.Parent = shopToggle
 	local function fitShopToggle()
 		local viewport = root.AbsoluteSize
-		shopToggleScale.Scale = math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.6, 1)
+		shopToggleScale.Scale = 1.5 * math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.6, 1)
+		local spacing = 54 * shopToggleScale.Scale
+		if viewport.X > 0 and viewport.Y > 0 then
+			shopToggle.Position = UDim2.fromScale(0.985 - spacing / viewport.X, 0.5 - spacing / (2 * viewport.Y))
+		end
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitShopToggle)
 	fitShopToggle()
@@ -263,12 +296,66 @@ function Hud.create(quantities, chestConfig)
 	backpackScale.Parent = backpack
 	local function fitBackpack()
 		local viewport = root.AbsoluteSize
-		backpackScale.Scale = math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.6, 1)
+		backpackScale.Scale = 1.5 * math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.6, 1)
+		local spacing = 54 * backpackScale.Scale
+		if viewport.X > 0 and viewport.Y > 0 then
+			backpack.Position = UDim2.fromScale(0.985 - spacing / viewport.X, 0.5 + spacing / (2 * viewport.Y))
+		end
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBackpack)
 	fitBackpack()
+	shopToggle.Size = UDim2.fromOffset(45, 45)
+	shopToggle.Text = ""
+	shopToggle.BackgroundColor3 = gold
+	shopPadding:Destroy()
+	cart.Position = UDim2.fromOffset(6, 6)
+	cart.Size = UDim2.fromOffset(33, 33)
+	backpack.Size = UDim2.fromOffset(45, 45)
+	backpack.Text = ""
+	backpack.BackgroundColor3 = Color3.fromRGB(116, 203, 70)
+	backpackPadding:Destroy()
+	backpackIcon.Position = UDim2.fromOffset(6, 6)
+	backpackIcon.Size = UDim2.fromOffset(33, 33)
 
-	local footer = make("Frame", root, "Purchase", UDim2.fromOffset(280, 138), UDim2.new(0.5, 0, 1, -14))
+	local rebirth = button(root, "RebirthOpen", "", UDim2.fromOffset(45, 45), UDim2.new(1, -14, 0.5, 42), Color3.fromRGB(174, 105, 238), ink)
+	rebirth.AnchorPoint = Vector2.new(1, 0.5)
+	local rebirthIcon = Icons.draw("Rebirth", rebirth, 33, UDim2.fromOffset(6, 6))
+	Icons.hover(shopToggle, cart)
+	Icons.hover(backpack, backpackIcon)
+	Icons.hover(rebirth, rebirthIcon)
+	local rebirthScale = Instance.new("UIScale")
+	rebirthScale.Parent = rebirth
+	local function fitRebirth()
+		local viewport = root.AbsoluteSize
+		rebirthScale.Scale = 1.5 * math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.6, 1)
+		if viewport.Y > 0 then
+			rebirth.Position = UDim2.fromScale(0.985, 0.5 + 27 * rebirthScale.Scale / viewport.Y)
+		end
+	end
+	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRebirth)
+	fitRebirth()
+	local rebirthWindow = make("Frame", root, "RebirthWindow", UDim2.fromOffset(850, 500), UDim2.fromScale(0.5, 0.5))
+	rebirthWindow.AnchorPoint = Vector2.new(0.5, 0.5)
+	skin(rebirthWindow, night, 16, outline)
+	rebirthWindow.Visible = false
+	MenuWindows.register(rebirthWindow)
+	local windowScale = Instance.new("UIScale")
+	windowScale.Parent = rebirthWindow
+	local function fitRebirthWindow()
+		local viewport = root.AbsoluteSize
+		windowScale.Scale = math.clamp(math.min(viewport.X * 0.8 / 850, viewport.Y * 0.65 / 500), 0.1, 0.75)
+	end
+	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRebirthWindow)
+	fitRebirthWindow()
+	text(rebirthWindow, "Title", "REBIRTH", UDim2.new(1, -70, 0, 50), UDim2.fromOffset(15, 10), 24, white, true)
+	text(rebirthWindow, "Info", "Rebirth is coming soon!", UDim2.new(1, -30, 0, 80), UDim2.fromOffset(15, 65), 18, white, true)
+	local closeRebirth = button(rebirthWindow, "Close", "×", UDim2.fromOffset(38, 38), UDim2.new(1, -48, 0, 10), Color3.fromRGB(224, 64, 70), white)
+	Icons.close(closeRebirth)
+	closeRebirth.Activated:Connect(function() rebirthWindow.Visible = false end)
+	rebirth.Activated:Connect(function() rebirthWindow.Visible = not rebirthWindow.Visible end)
+
+	local footer = make("Frame", root, "Purchase", UDim2.fromOffset(280, 88), UDim2.new(0.5, 0, 1, -14))
+	MenuWindows.setPurchase(footer)
 	footer.AnchorPoint = Vector2.new(0.5, 1)
 	skin(footer, night, 16, outline)
 	local footerScale = Instance.new("UIScale")
@@ -279,18 +366,13 @@ function Hud.create(quantities, chestConfig)
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitFooter)
 	fitFooter()
-	local hint = text(footer, "Hint", "", UDim2.fromOffset(280, 32), UDim2.fromOffset(0, 0), 13, white)
+	local hint = text(footer, "Hint", "", UDim2.fromOffset(280, 26), UDim2.fromOffset(0, 0), 12, white)
 	hint.TextXAlignment = Enum.TextXAlignment.Center
 	hint.TextWrapped = true
 	skin(hint, night, 10)
-	local choices = {}
-	for index, quantity in quantities do
-		local choice = button(footer, "Quantity" .. quantity, "×" .. quantity,
-			UDim2.fromOffset(58, 37), UDim2.fromOffset(13 + (index - 1) * 65, 39), panel, white)
-		choice.TextSize = 15
-		choices[quantity] = choice
-	end
-	local buy = button(footer, "BuyBrainrot", "", UDim2.fromOffset(254, 50), UDim2.fromOffset(13, 83), lime, ink)
+	local quantityToggle = button(footer, "Quantity", "×1", UDim2.fromOffset(58, 48), UDim2.fromOffset(211, 31), blue, ink)
+	quantityToggle.TextSize = 16
+	local buy = button(footer, "BuyBrainrot", "", UDim2.fromOffset(194, 48), UDim2.fromOffset(11, 31), lime, ink)
 	buy.TextScaled = true
 	local buyTextLimit = Instance.new("UITextSizeConstraint")
 	buyTextLimit.MaxTextSize = 18
@@ -307,9 +389,9 @@ function Hud.create(quantities, chestConfig)
 	flare.ImageTransparency = 1
 
 	return {
-		gui = gui, cash = cash, shards = shards, hint = hint, buy = buy, premium = premium,
+		gui = gui, cash = cash, shards = shards, hint = hint, buy = buy, premium = premium, cashPlus = cashPlus,
 		shopToggle = shopToggle, backpackToggle = backpack,
-		flare = flare, choices = choices, chest = chestPanel(root, leftRail, chestConfig),
+		flare = flare, quantityToggle = quantityToggle, chest = chestPanel(root, leftRail, chestConfig),
 		recycle = recyclePanel(root, leftRail),
 	}
 end
@@ -367,13 +449,6 @@ function Hud.setChest(chest, config)
 		row.name.Text = reward.label
 		row.detail.Text = reward.detail
 		row.odds.Text = reward.weight .. "%"
-	end
-end
-
-function Hud.selectQuantity(choices, selected)
-	for quantity, choice in choices do
-		choice.BackgroundColor3 = if quantity == selected then blue else panel
-		choice.TextColor3 = if quantity == selected then ink else white
 	end
 end
 

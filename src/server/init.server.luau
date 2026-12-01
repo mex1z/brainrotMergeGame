@@ -3,8 +3,13 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local TweenService = game:GetService("TweenService")
+local PolicyService = game:GetService("PolicyService")
+local HttpService = game:GetService("HttpService")
 
 local Board = require(ReplicatedStorage.Shared.Modules.Board)
+local ReleaseBox = require(ReplicatedStorage.Shared.Modules.ReleaseBox)
+local releaseModels = ReplicatedStorage:WaitForChild("ReleaseModels")
+local ShopProducts = require(ReplicatedStorage.Shared.Modules.ShopProducts)
 local Currency = require(ReplicatedStorage.Shared.Modules.Currency)
 local Map = require(script.Systems.TycoonMap)
 local Passes = require(script.Services.Passes)
@@ -66,15 +71,26 @@ local function addNameplate(unit, pad, extent, form)
 	line(Currency.format(form.shards) .. unitLabel .. " / " .. Board.dropInterval .. "s", 0.74, 0.21, Color3.fromRGB(218, 250, 149))
 end
 
+local function slotForm(session, index)
+	if index <= Board.capacity then
+		local tier = session.board.slots[index]
+		return Board.tiers[tier], tier
+	end
+	local equipment = session.profile.Data.releaseEquipment
+	local rarity = equipment and equipment[tostring(index - Board.capacity)]
+	local reward = ReleaseBox.rewards[rarity]
+	if reward then return {name = reward.name, label = reward.name, stars = rarity, shards = reward.shards, tier = rarity} end
+	return nil
+end
+
 local function renderSlot(session, index)
-	local pad = session.plot.pads[index]
+	local pad = session.plot.pads[index] or session.plot.exclusivePads[index - Board.capacity]
 	local old = pad:FindFirstChild("Character")
 	if old then old:Destroy() end
-	local tier = session.board.slots[index]
+	local form, tier = slotForm(session, index)
 	session.nextDrop[index] = nil
-	if not tier then return end
-	local form = Board.tiers[tier]
-	local unit = templates[form.name]:Clone()
+	if not form then return end
+	local unit = (if tier then templates else releaseModels)[form.name]:Clone()
 	unit.Name = "Character"
 	unit:SetAttribute("BrainrotTier", tier)
 	for _, item in unit:GetDescendants() do
@@ -97,11 +113,13 @@ local function renderSlot(session, index)
 end
 
 local function dropShard(session, index)
-	local tier = Board.tiers[session.board.slots[index]]
+	local tier = slotForm(session, index)
+	if not tier then return false end
 	local base = tierColors[tier.tier]
 	local color = if tier.stars == 1 then base:Lerp(Color3.new(1, 1, 1), 0.4)
 		elseif tier.stars == 3 then base:Lerp(Color3.new(0, 0, 0), 0.3) else base
 	if not ShardPhysics.add(session.shardPhysics, index, tier.shards, color) then return false end
+	if index > Board.capacity then return true end
 	local boxCount = #session.board.chests
 	for _, drop in session.shardPhysics.drops do
 		if drop.chestTier then boxCount += 1 end
@@ -160,19 +178,165 @@ local function refreshSale(player, session)
 	refreshRecycle(player, session)
 end
 
+local function shardProduction(player, board)
+	local production = 0
+	for _, tier in board.slots do
+		production += Board.tiers[tier].shards / Board.dropInterval
+	end
+	local session = sessions[player]
+	for index = 1, session and #session.plot.exclusivePads or 0 do
+		local form = slotForm(session, Board.capacity + index)
+		if form then production += form.shards / Board.dropInterval end
+	end
+	return production
+end
+
 local function refreshBuyQuotes(player, board)
+	local production = shardProduction(player, board)
+	player:SetAttribute("ShardProduction", production)
 	for _, quantity in Board.buyQuantities do
 		player:SetAttribute("BuyCount" .. quantity, Board.quoteBuy(board, quantity))
 	end
 end
 
+local function refreshBackpack(player, session)
+	local data = session.profile.Data
+	player:SetAttribute("ExclusiveBackpack", HttpService:JSONEncode({
+		owned = data.releaseOwned or {},
+		equipped = data.releaseEquipment or {},
+		capacity = math.min(#session.plot.exclusivePads, ReleaseBox.padCount),
+	}))
+end
+
 local function updatePassLabels(session)
 	local plot = session.plot
+	local ownedPass = Passes.multipliers[session.multiplierLevel]
+	if plot.owner then plot.owner:SetAttribute("SellMultiplier", (if ownedPass then ownedPass.multiplier else 1) * (if session.vip then 2 else 1)) end
 	plot.AutoClaimLabel.Text = if session.autoClaim then "Auto-claim\nOwned" else "Auto-claim\n30 Robux"
 	local nextPass = Passes.multipliers[session.multiplierLevel + 1]
 	plot.SellMultiplierLabel.Text = if nextPass
 		then nextPass.multiplier .. "× sell\n" .. nextPass.price .. " Robux"
 		else "100× sell\nOwned"
+end
+
+local pendingReceipts = {}
+
+MarketplaceService.ProcessReceipt = function(receipt)
+	local seconds = ShopProducts.cash[receipt.ProductId]
+	local rolls = if receipt.ProductId == ReleaseBox.productId then 1 elseif receipt.ProductId == ReleaseBox.bundleProductId then 10 else nil
+	if not seconds and not rolls then return Enum.ProductPurchaseDecision.NotProcessedYet end
+	if pendingReceipts[receipt.PurchaseId] then return Enum.ProductPurchaseDecision.NotProcessedYet end
+	pendingReceipts[receipt.PurchaseId] = true
+	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	local deadline = os.clock() + 25
+	while player and player.Parent == Players and not sessions[player] and os.clock() < deadline do
+		task.wait(0.25)
+	end
+	local session = player and sessions[player]
+	if not session or not session.profile:IsActive() then
+		pendingReceipts[receipt.PurchaseId] = nil
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local profile = session.profile
+	while seconds and sessions[player] == session and profile:IsActive() and not session.passesLoaded and os.clock() < deadline do
+		task.wait(0.25)
+	end
+	if sessions[player] ~= session or not profile:IsActive() or (seconds and not session.passesLoaded) then
+		pendingReceipts[receipt.PurchaseId] = nil
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local receipts = profile.Data.processedReceipts
+	if type(receipts) ~= "table" then
+		receipts = {}
+		profile.Data.processedReceipts = receipts
+	end
+	if not receipts[receipt.PurchaseId] then
+		if rolls then
+			local inventory = profile.Data.releaseOwned or {}
+			profile.Data.releaseOwned = inventory
+			for _ = 1, rolls do
+				local roll = dropRandom:NextInteger(1, 10000)
+				for index, reward in ReleaseBox.rewards do
+					roll -= reward.weight
+					if roll <= 0 then
+						local key = tostring(index)
+						inventory[key] = (inventory[key] or 0) + 1
+						break
+					end
+				end
+			end
+			refreshBackpack(player, session)
+		else
+			local production = shardProduction(player, session.board)
+			local pass = Passes.multipliers[session.multiplierLevel]
+			local multiplier = (if pass then pass.multiplier else 1) * (if session.vip then 2 else 1)
+			local premium = if player.MembershipType == Enum.MembershipType.Premium then 1.2 else 1
+			local reward = math.floor(math.min(production, session.board.sellRate) * Board.shardPrice * multiplier * premium * seconds)
+			session.board.cash = math.min(1e100, session.board.cash + reward)
+			refreshSale(player, session)
+		end
+		receipts[receipt.PurchaseId] = true
+	end
+	profile:Save()
+	while profile:IsActive() and sessions[player] == session and os.clock() < deadline do
+		local saved = profile.LastSavedData.processedReceipts
+		if saved and saved[receipt.PurchaseId] then
+			pendingReceipts[receipt.PurchaseId] = nil
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+		task.wait(0.25)
+	end
+	pendingReceipts[receipt.PurchaseId] = nil
+	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+local function updateVipBadge(player, session)
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head")
+	if not head or not session.vip then return end
+	if head:FindFirstChild("VipBadge") then return end
+	local badge = Instance.new("BillboardGui")
+	badge.Name = "VipBadge"
+	badge.Size = UDim2.fromOffset(90, 90)
+	badge.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+	badge.MaxDistance = 60
+	badge.Parent = head
+	local rays = Instance.new("Frame")
+	rays.AnchorPoint = Vector2.new(0.5, 0.5)
+	rays.Position = UDim2.fromScale(0.5, 0.5)
+	rays.Size = UDim2.fromScale(1, 1)
+	rays.BackgroundTransparency = 1
+	rays.Parent = badge
+	for angle = 0, 315, 45 do
+		local direction = Instance.new("Frame")
+		direction.AnchorPoint = Vector2.new(0.5, 0.5)
+		direction.Position = UDim2.fromScale(0.5, 0.5)
+		direction.Size = UDim2.fromScale(1, 1)
+		direction.Rotation = angle
+		direction.BackgroundTransparency = 1
+		direction.Parent = rays
+		local ray = Instance.new("ImageLabel")
+		ray.AnchorPoint = Vector2.new(0, 0.5)
+		ray.Position = UDim2.fromScale(0.5, 0.5)
+		ray.Size = UDim2.fromScale(0.5, 0.22)
+		ray.BackgroundTransparency = 1
+		ray.Image = "rbxassetid://133299134587213"
+		ray.ImageColor3 = Color3.fromRGB(255, 220, 80)
+		ray.ImageTransparency = 0.35
+		ray.Parent = direction
+	end
+	local crown = Instance.new("ImageLabel")
+	crown.AnchorPoint = Vector2.new(0.5, 0.5)
+	crown.Position = UDim2.fromScale(0.5, 0.5)
+	crown.Size = UDim2.fromScale(0.65, 0.65)
+	crown.BackgroundTransparency = 1
+	crown.Image = "rbxassetid://129282245245991"
+	crown.ScaleType = Enum.ScaleType.Fit
+	crown.ZIndex = 2
+	crown.Parent = badge
+	local spin = TweenService:Create(rays, TweenInfo.new(4, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360})
+	badge.Destroying:Once(function() spin:Cancel() end)
+	spin:Play()
 end
 
 local function loadPasses(player, session)
@@ -190,6 +354,12 @@ local function loadPasses(player, session)
 		if owned == nil then success = false end
 		if owned then level = index end
 	end
+	local extraPasses = {}
+	for key, id in ShopProducts.passes do
+		local owned = owns({id = id})
+		if owned == nil then success = false end
+		extraPasses[key] = owned == true
+	end
 	if sessions[player] ~= session then return end
 	if not success then
 		action:FireClient(player, "Could not check pass ownership. Rejoin to retry.", false)
@@ -197,7 +367,15 @@ local function loadPasses(player, session)
 	end
 	session.autoClaim = session.autoClaim or auto
 	session.multiplierLevel = math.max(session.multiplierLevel, level)
+	for key, owned in extraPasses do
+		session[key] = session[key] or owned
+		player:SetAttribute("Pass_" .. key, session[key])
+	end
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid and session.speed then humanoid.WalkSpeed = 24 end
+	updateVipBadge(player, session)
 	session.passesLoaded = true
+	player:SetAttribute("ShopPurchasesReady", true)
 	updatePassLabels(session)
 end
 
@@ -215,6 +393,15 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passI
 	local session = sessions[player]
 	if not session or not purchased then return end
 	if passId == Passes.autoClaim.id and passId > 0 then session.autoClaim = true end
+	for key, id in ShopProducts.passes do
+		if passId == id then
+			session[key] = true
+			player:SetAttribute("Pass_" .. key, true)
+			local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if key == "speed" and humanoid then humanoid.WalkSpeed = 24 end
+			if key == "vip" then updateVipBadge(player, session) end
+		end
+	end
 	for index, pass in Passes.multipliers do
 		if pass.id == passId and passId > 0 then session.multiplierLevel = math.max(session.multiplierLevel, index) end
 	end
@@ -250,6 +437,7 @@ local function join(player)
 		plot = plot, board = profile.Data.board, profile = profile, loot = loot, shardPhysics = ShardPhysics.new(plot, loot),
 		nextDrop = {},
 		lastBuy = -math.huge, lastUpgrade = -math.huge, onMerge = false,
+		nextClaimAt = 0,
 		stepButtonStates = {},
 	}
 	sessions[player] = session
@@ -290,6 +478,15 @@ local function join(player)
 	end)
 	refreshSale(player,session)
 	for index = 1, Board.capacity do renderSlot(session, index) end
+	for index = 1, #plot.exclusivePads do renderSlot(session, Board.capacity + index) end
+	refreshBackpack(player, session)
+	task.spawn(function()
+		local ok, policy = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, player)
+		if sessions[player] == session then
+			session.releaseAllowed = ok and policy.ArePaidRandomItemsRestricted == false
+			player:SetAttribute("ReleaseAllowed", session.releaseAllowed)
+		end
+	end)
 	refreshIndex(player, session.board)
 	Map.updateMerge(plot, session.board.slots, #Board.tiers)
 	Map.updateBuyTier(plot, Board.tiers[session.board.buyTier], Board.tiers[session.board.buyTier + 1])
@@ -303,7 +500,10 @@ local function join(player)
 	local function placeCharacter(character)
 		if not character:WaitForChild("HumanoidRootPart", 10) then return end
 		if sessions[player] ~= session or player.Character ~= character then return end
-		session.onMerge, session.onSell, session.onClaim, session.onBuyTier = false, false, false, false
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if humanoid and session.speed then humanoid.WalkSpeed = 24 end
+		updateVipBadge(player, session)
+		session.onMerge, session.onSell, session.onBuyTier = false, false, false
 		session.onAutoClaim, session.onMultiplier = false, false
 		-- Cover characters that had already started spawning before plot assignment.
 		local pivot = character:GetPivot()
@@ -320,6 +520,42 @@ end
 action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 	local session = sessions[player]
 	if not session or not session.profile:IsActive() then return end
+	if command == "PurchaseRelease" or command == "EquipRelease" or command == "UnequipRelease" then
+		if type(quantity) ~= "number" or quantity % 1 ~= 0 then return end
+		local now = os.clock()
+		if now - (session.lastReleaseAction or -math.huge) < 0.3 then return end
+		session.lastReleaseAction = now
+		if command == "PurchaseRelease" then
+			if session.releaseAllowed and (quantity == 1 or quantity == 10) then
+				MarketplaceService:PromptProductPurchase(player, if quantity == 1 then ReleaseBox.productId else ReleaseBox.bundleProductId)
+			end
+			return
+		end
+		local data = session.profile.Data
+		local equipment = data.releaseEquipment or {}
+		data.releaseEquipment = equipment
+		local capacity = math.min(#session.plot.exclusivePads, ReleaseBox.padCount)
+		local slot
+		if command == "EquipRelease" then
+			if not ReleaseBox.rewards[quantity] then return end
+			local available = (data.releaseOwned or {})[tostring(quantity)] or 0
+			for index = 1, capacity do
+				local equipped = equipment[tostring(index)]
+				if equipped == quantity then available -= 1 end
+				if not equipped and not slot then slot = index end
+			end
+			if available <= 0 or not slot then return end
+			equipment[tostring(slot)] = quantity
+		else
+			if quantity < 1 or quantity > capacity or not equipment[tostring(quantity)] then return end
+			slot = quantity
+			equipment[tostring(slot)] = nil
+		end
+		renderSlot(session, Board.capacity + slot)
+		refreshBackpack(player, session)
+		player:SetAttribute("ShardProduction", shardProduction(player, session.board))
+		return
+	end
 	if command == "ClaimIndexRewards" then
 		local reward = 0
 		for index, form in Board.tiers do
@@ -362,9 +598,12 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 		end
 		targetSession.board = Board.new()
 		targetSession.profile.Data.board = targetSession.board
+		targetSession.profile.Data.releaseEquipment = {}
 		targetSession.shardPhysics.drops = {}
 		targetSession.loot:ClearAllChildren()
 		targetSession.nextDrop = {}
+		for index = 1, #targetSession.plot.exclusivePads do renderSlot(targetSession, Board.capacity + index) end
+		refreshBackpack(target, targetSession)
 		targetSession.saleClock = 0
 		targetSession.chestRevision += 1
 		target:SetAttribute("ChestQueue", tostring(targetSession.chestRevision) .. ":")
@@ -517,11 +756,13 @@ local function updateInteractions(player, session, position)
 	if sell and not session.onSell then
 		Board.deposit(session.board)
 		refreshSale(player,session)
-	elseif claim and not session.onClaim then
+	elseif claim and os.clock() >= session.nextClaimAt then
+		animateButtonStep(session.plot.claim)
 		Board.claim(session.board)
 		refreshSale(player,session)
+		session.nextClaimAt = os.clock() + 1
 	end
-	session.onSell, session.onClaim = sell, claim
+	session.onSell = sell
 
 	local onBuyTier = position ~= nil and isOnButton(position, session.plot.buyTierButton)
 	if onBuyTier and not session.onBuyTier then
@@ -559,6 +800,10 @@ Players.PlayerRemoving:Connect(function(player)
 		local character = pad:FindFirstChild("Character")
 		if character then character:Destroy() end
 	end
+	for _, pad in session.plot.exclusivePads do
+		local character = pad:FindFirstChild("Character")
+		if character then character:Destroy() end
+	end
 	session.plot.owner = nil
 	Map.updateSign(session.plot, 0, 0, 0)
 	Map.updateMerge(session.plot, {}, #Board.tiers)
@@ -583,7 +828,8 @@ while true do
 			local seconds = math.floor(session.saleClock)
 			if seconds > 0 then
 				local pass = Passes.multipliers[session.multiplierLevel]
-				Board.convert(board, seconds, if pass then pass.multiplier else 1, player.MembershipType == Enum.MembershipType.Premium)
+				local multiplier = (if pass then pass.multiplier else 1) * (if session.vip then 2 else 1)
+				Board.convert(board, seconds, multiplier, player.MembershipType == Enum.MembershipType.Premium)
 				if session.autoClaim then Board.claim(board) end
 				session.saleClock = if board.queued == 0 then 0 else session.saleClock - seconds
 				refreshSale(player,session)
@@ -594,7 +840,7 @@ while true do
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local position = if root and humanoid and humanoid.Health > 0 then root.Position else nil
 		local pickupPosition = position
-		local collected, chests, pickups = ShardPhysics.step(session.shardPhysics, elapsed, pickupPosition, Board.chest.pendingLimit - #board.chests)
+		local collected, chests, pickups = ShardPhysics.step(session.shardPhysics, elapsed, pickupPosition, Board.chest.pendingLimit - #board.chests, session.autoCollect)
 		if #chests > 0 then
 			for _, tier in chests do table.insert(board.chests, tier) end
 			session.chestRevision += 1

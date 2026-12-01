@@ -5,6 +5,7 @@ local modules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules")
 local Board = require(modules:WaitForChild("Board"))
 local Currency = require(modules:WaitForChild("Currency"))
 local Icons = require(script.Parent.PackIcons)
+local MenuWindows = require(script.Parent.MenuWindows)
 local Index = {}
 
 local function label(parent, text, size, position, fontSize)
@@ -58,12 +59,12 @@ function Index.create()
 
 	local toggle = Instance.new("TextButton")
 	toggle.Name = "IndexToggle"
-	toggle.Size = UDim2.fromOffset(170, 44)
-	toggle.Position = UDim2.new(1, -14, 0.5, -32)
+	toggle.Size = UDim2.fromOffset(45, 45)
+	toggle.Position = UDim2.new(1, -14, 0.5, -27)
 	toggle.AnchorPoint = Vector2.new(1, 0.5)
 	toggle.BackgroundColor3 = Color3.fromRGB(146, 222, 255)
 	toggle.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
-	toggle.Text = "INDEX"
+	toggle.Text = ""
 	toggle.TextSize = 20
 	toggle.TextColor3 = Color3.fromRGB(20, 38, 48)
 	toggle.TextXAlignment = Enum.TextXAlignment.Right
@@ -79,20 +80,24 @@ function Index.create()
 	toggleGradient.Rotation = 90
 	toggleGradient.Parent = toggle
 	local togglePadding = Instance.new("UIPadding")
-	togglePadding.PaddingRight = UDim.new(0, 14)
+	togglePadding.PaddingRight = UDim.new(0, 0)
 	togglePadding.Parent = toggle
 	local book = Instance.new("ImageLabel")
 	book.BackgroundTransparency = 1
-	book.Size = UDim2.fromOffset(30, 30)
-	book.Position = UDim2.fromOffset(10, 7)
+	book.Size = UDim2.fromOffset(33, 33)
+	book.Position = UDim2.fromOffset(6, 6)
 	book.Image = "rbxassetid://139708774639649"
 	book.ScaleType = Enum.ScaleType.Fit
 	book.Parent = toggle
+	Icons.hover(toggle, book)
 	local toggleScale = Instance.new("UIScale")
 	toggleScale.Parent = toggle
 	local function fitToggle()
 		local viewport = root.AbsoluteSize
-		toggleScale.Scale = math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.6, 1)
+		toggleScale.Scale = 1.5 * math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.6, 1)
+		if viewport.Y > 0 then
+			toggle.Position = UDim2.fromScale(0.985, 0.5 - 27 * toggleScale.Scale / viewport.Y)
+		end
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitToggle)
 	fitToggle()
@@ -104,6 +109,7 @@ function Index.create()
 	window.Size = UDim2.fromOffset(850, 500)
 	window.BackgroundColor3 = Color3.fromRGB(29, 37, 60)
 	window.Visible = false
+	MenuWindows.register(window)
 	window.Parent = root
 	addImageSurface(window, Icons.frame("Purple"), 0.88, UDim2.fromOffset(300, 78))
 	rounded(window, 16)
@@ -115,13 +121,8 @@ function Index.create()
 	scale.Parent = window
 	local function fit()
 		local size = root.AbsoluteSize
-		local hudScale = math.clamp(math.min(size.X / 800, size.Y / 600), 0.45, 1)
-		local sideSpace = 26 + 280 * hudScale
-		local topSpace = 55 * hudScale
-		local bottomSpace = 160 * hudScale
-		local availableHeight = math.max(50, size.Y - topSpace - bottomSpace)
-		scale.Scale = math.clamp(math.min((size.X - 2 * sideSpace) / 850, availableHeight / 500), 0.1, 1)
-		window.Position = UDim2.new(0.5, 0, 0, topSpace + availableHeight / 2)
+		scale.Scale = math.clamp(math.min(size.X * 0.8 / 850, size.Y * 0.65 / 500), 0.1, 0.75)
+		window.Position = UDim2.fromScale(0.5, 0.5)
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
@@ -144,6 +145,7 @@ function Index.create()
 	close.TextColor3 = Color3.new(1, 1, 1)
 	close.TextSize = 30
 	close.Parent = header
+	Icons.close(close)
 	rounded(close, 9)
 
 	local list = Instance.new("ScrollingFrame")

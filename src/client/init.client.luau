@@ -17,9 +17,9 @@ local Index = require(uiModules:WaitForChild("Index"))
 local Shop = require(uiModules:WaitForChild("Shop"))
 Index.create()
 local action = shared:WaitForChild("Remotes"):WaitForChild("BoardAction")
-local ui = Hud.create(Board.buyQuantities, Board.chest)
+local ui = Hud.create(Board.chest)
 ui.gui.Parent = player:WaitForChild("PlayerGui")
-Shop.create(ui.gui, ui.shopToggle, ui.backpackToggle)
+task.spawn(Shop.create, ui.gui, ui.shopToggle, ui.backpackToggle, ui.cashPlus)
 ui.premium.Visible = player.MembershipType ~= Enum.MembershipType.Premium
 player:GetPropertyChangedSignal("MembershipType"):Connect(function()
 	ui.premium.Visible = player.MembershipType ~= Enum.MembershipType.Premium
@@ -119,7 +119,7 @@ local function refreshChests()
 	chestRevision = tonumber(revision) or 0
 	chestCount, chestTier = count, queue[1]
 	ui.chest.badge.Visible = count > 0
-	ui.chest.count.Text = tostring(count) .. (if count == 1 then " Box" else " Boxes")
+	ui.chest.count.Text = tostring(count)
 	refresh()
 end
 player:GetAttributeChangedSignal("ChestQueue"):Connect(refreshChests)
@@ -149,15 +149,16 @@ ui.recycle.confirm.Activated:Connect(function()
 	end
 end)
 
-for amount, choice in ui.choices do
+for _, amount in Board.buyQuantities do
 	player:GetAttributeChangedSignal("BuyCount" .. amount):Connect(refresh)
-	choice.Activated:Connect(function()
-		quantity = amount
-		Hud.selectQuantity(ui.choices, quantity)
-		refresh()
-	end)
 end
-Hud.selectQuantity(ui.choices, quantity)
+local quantityIndex = 1
+ui.quantityToggle.Activated:Connect(function()
+	quantityIndex = quantityIndex % #Board.buyQuantities + 1
+	quantity = Board.buyQuantities[quantityIndex]
+	ui.quantityToggle.Text = "×" .. quantity
+	refresh()
+end)
 ui.buy.Activated:Connect(function()
 	if ui.buy.Active then action:FireServer("Buy", quantity, quotedPrice) end
 end)
