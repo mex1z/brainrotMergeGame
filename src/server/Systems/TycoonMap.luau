@@ -118,8 +118,15 @@ function Map.load(world, capacity, maxTier)
 		local plot = { model = model, pads = {}, exclusivePads = {}, sides = {}, centers = {}, routes = {} }
 		for _, p in model:GetChildren() do
 			if not p:IsA("BasePart") then continue end
+			local role = p:GetAttribute("PlotRole")
 			local color = p.BrickColor.Name
-			if color == "Copper" then table.insert(plot.pads, p)
+			if role == "Pad" then table.insert(plot.pads, p)
+			elseif role == "ExclusivePad" then table.insert(plot.exclusivePads, p)
+			elseif role == "Catcher" then plot.tray = p
+			elseif role == "Feeder" then table.insert(plot.sides, p)
+			elseif role == "Conveyor" then table.insert(plot.centers, p)
+			elseif role ~= nil then continue
+			elseif color == "Copper" then table.insert(plot.pads, p)
 			elseif color == "Gold" then table.insert(plot.exclusivePads, p)
 			elseif color == "Medium blue" then plot.tray = p
 			elseif color == "Dark stone grey" then
@@ -295,6 +302,7 @@ function Map.load(world, capacity, maxTier)
 		decoration.Name = "PlotDecoration"
 		decoration.Parent = model
 		for _, pad in plot.pads do
+			if pad:GetAttribute("PlotRole") then continue end
 			pad.Material = Enum.Material.SmoothPlastic
 			pad.Color = Color3.fromRGB(226, 168, 155)
 			local trim = Map.part(decoration, "PadTrim", Vector3.new(pad.Size.X + 0.35, 0.14, pad.Size.Z + 0.35), pad.CFrame * CFrame.new(0, -pad.Size.Y / 2 - 0.04, 0), Color3.fromRGB(91, 59, 68))
@@ -304,14 +312,17 @@ function Map.load(world, capacity, maxTier)
 			trim.CanQuery = false
 		end
 		for _, pad in plot.exclusivePads do
+			if pad:GetAttribute("PlotRole") then continue end
 			pad.Material = Enum.Material.SmoothPlastic
 			pad.Color = Color3.fromRGB(255, 208, 74)
 		end
 		for _, belt in plot.sides do
+			if belt:GetAttribute("PlotRole") then continue end
 			belt.Material = Enum.Material.Metal
 			belt.Color = Color3.fromRGB(75, 86, 102)
 		end
 		for _, belt in plot.centers do
+			if belt:GetAttribute("PlotRole") then continue end
 			belt.Material = Enum.Material.Metal
 			belt.Color = Color3.fromRGB(75, 86, 102)
 		end

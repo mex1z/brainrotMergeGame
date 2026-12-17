@@ -1,4 +1,7 @@
+-- // VARIABLES // --
 local TweenService = game:GetService("TweenService")
+
+local MenuMotion = require(script.Parent.MenuMotion)
 local Icon = {}
 
 local images = {
@@ -19,6 +22,8 @@ local frames = {
 	Red = "rbxassetid://116995207185147",
 	Yellow = "rbxassetid://80607876511296",
 }
+
+-- // FUNCTIONS // --
 
 function Icon.draw(key, parent, size, position)
 	local image = Instance.new("ImageLabel")
@@ -50,6 +55,7 @@ function Icon.close(button)
 	image.Parent = button
 end
 
+--[[ Highlights an icon while its control is hovered. ]]
 function Icon.hover(button, icon)
 	local parent = icon.Parent
 	local position = icon.Position
@@ -97,22 +103,59 @@ function Icon.hover(button, icon)
 	end
 	local iconScale = Instance.new("UIScale")
 	iconScale.Parent = icon
-	local wobble = TweenService:Create(icon, TweenInfo.new(0.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = 10})
+	local rotation = icon.Rotation
+	local timing = TweenInfo.new(0.15)
+	local grow = TweenService:Create(iconScale, timing, { Scale = 1.12 })
+	local shrink = TweenService:Create(iconScale, timing, { Scale = 1 })
+	local straighten = TweenService:Create(icon, timing, { Rotation = rotation })
 	local spin = TweenService:Create(rays, TweenInfo.new(3, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360})
-	button.MouseEnter:Connect(function()
-		rays.Visible = true
-		icon.Rotation = -10
-		TweenService:Create(iconScale, TweenInfo.new(0.15), {Scale = 1.12}):Play()
-		wobble:Play()
-		spin:Play()
-	end)
-	button.MouseLeave:Connect(function()
-		wobble:Cancel()
+	local wobble
+	local function stopSwing()
+		if wobble then
+			wobble:Cancel()
+			wobble:Destroy()
+			wobble = nil
+		end
 		spin:Cancel()
 		rays.Visible = false
-		TweenService:Create(icon, TweenInfo.new(0.15), {Rotation = 0}):Play()
-		TweenService:Create(iconScale, TweenInfo.new(0.15), {Scale = 1}):Play()
+		rays.Rotation = 0
+	end
+	local enter = button.MouseEnter:Connect(function()
+		if wobble or not button.Visible or not button.Interactable then return end
+		shrink:Cancel()
+		straighten:Cancel()
+		rays.Visible = true
+		grow:Play()
+		wobble = MenuMotion.swing(icon, rotation, 10, 0.35)
+		spin:Play()
+	end)
+	local leave = button.MouseLeave:Connect(function()
+		if not wobble then return end
+		stopSwing()
+		grow:Cancel()
+		straighten:Play()
+		shrink:Play()
+	end)
+	local visibility = button:GetPropertyChangedSignal("Visible"):Connect(function()
+		if button.Visible then return end
+		stopSwing()
+		grow:Cancel()
+		shrink:Cancel()
+		straighten:Cancel()
+		icon.Rotation = rotation
+		iconScale.Scale = 1
+	end)
+	icon.Destroying:Once(function()
+		enter:Disconnect()
+		leave:Disconnect()
+		visibility:Disconnect()
+		if wobble then wobble:Destroy() end
+		for _, tween in { grow, shrink, straighten, spin } do
+			tween:Destroy()
+		end
+		clip:Destroy()
 	end)
 end
 
+-- // INITIALIZATION // --
 return Icon

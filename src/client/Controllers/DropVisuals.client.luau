@@ -7,45 +7,98 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Currency = require(shared:WaitForChild("Modules"):WaitForChild("Currency"))
 local remote = shared:WaitForChild("Remotes"):WaitForChild("DropVisuals")
-local visuals = {}
 local shardImage = "rbxassetid://118627350710926"
+local playbackDelay = 0.28
+local dropWindup = 0.06
+local dropHop = 0.19
+local dropSettle = 0.12
+local dropAnimationDistance = 95
+local visuals = {}
+local poses = {}
+local displayFolder
+local shardTemplate
 
 -- // FUNCTIONS // --
-local function createDrop(data)
-	local part = Instance.new("Part")
-	part.Name = if data.chest then "LocalBeltChest" else "LocalShard"
-	part.Size = Vector3.one * 1.08
+--[[
+	Creates an anchored piece for a client-only drop.
+]]
+local function createPiece(name, size, material, wedge)
+	local part = Instance.new(if wedge then "WedgePart" else "Part")
+	part.Name = name
+	part.Size = size
+	part.Material = material
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanTouch = false
 	part.CanQuery = false
-	part.Color = data.color
-	part.Material = if data.chest then Enum.Material.SmoothPlastic else Enum.Material.Neon
-	if data.chest then
-		local rim = Instance.new("SelectionBox")
-		rim.Adornee = part
-		rim.Color3 = Color3.fromRGB(255, 204, 110)
-		rim.LineThickness = 0.045
-		rim.Parent = part
-		for _, face in {Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Top, Enum.NormalId.Left, Enum.NormalId.Right} do
-			local surface = Instance.new("SurfaceGui")
-			surface.Face = face
-			surface.Parent = part
-			local text = Instance.new("TextLabel")
-			text.BackgroundTransparency = 1
-			text.Size = UDim2.fromScale(1, 1)
-			text.Text = "◆"
-			text.Font = Enum.Font.GothamBlack
-			text.TextScaled = true
-			text.TextColor3 = rim.Color3
-			text.Parent = surface
-		end
+	part.CastShadow = false
+	return part
+end
+
+--[[
+	Creates the faceted crystal used for shard drops.
+]]
+local function buildShardTemplate()
+	local model = Instance.new("Model")
+	model.Name = "LocalShard"
+	local crystal = createPiece("Crystal", Vector3.new(0.56, 0.56, 0.44), Enum.Material.SmoothPlastic)
+	local tip = createPiece("Tip", Vector3.new(0.56, 0.31, 0.44), Enum.Material.SmoothPlastic, true)
+	local base = createPiece("Base", tip.Size, Enum.Material.SmoothPlastic, true)
+	local facet = createPiece("Light Facet", Vector3.new(0.1, 0.48, 0.018), Enum.Material.Neon)
+	crystal.CFrame = CFrame.identity
+	tip.CFrame = CFrame.new(0, 0.43, 0)
+	base.CFrame = CFrame.new(0, -0.43, 0) * CFrame.Angles(math.pi, 0, 0)
+	facet.CFrame = CFrame.new(-0.13, 0, -0.227)
+	for _, piece in {crystal, tip, base, facet} do
+		piece.Parent = model
 	end
-	part.CFrame = CFrame.new(data.position)
-	part.Parent = workspace
+	model.PrimaryPart = crystal
+	return model
+end
+
+--[[
+	Creates the visual for a lucky box in transit.
+]]
+local function createChest(color)
+	local part = createPiece("LocalBeltChest", Vector3.one * 1.08, Enum.Material.SmoothPlastic)
+	part.Color = color
+	local rim = Instance.new("SelectionBox")
+	rim.Adornee = part
+	rim.Color3 = Color3.fromRGB(255, 204, 110)
+	rim.LineThickness = 0.045
+	rim.Parent = part
+	for _, face in {Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Top, Enum.NormalId.Left, Enum.NormalId.Right} do
+		local surface = Instance.new("SurfaceGui")
+		surface.Face = face
+		surface.Parent = part
+		local text = Instance.new("TextLabel")
+		text.BackgroundTransparency = 1
+		text.Size = UDim2.fromScale(1, 1)
+		text.Text = "◆"
+		text.Font = Enum.Font.GothamBlack
+		text.TextScaled = true
+		text.TextColor3 = rim.Color3
+		text.Parent = surface
+	end
+	return part
+end
+
+--[[
+	Prepares a drop for playback on this client.
+]]
+local function createDrop(data)
+	local object
+	if data.chest then
+		object = createChest(data.color)
+	else
+		object = shardTemplate:Clone()
+		object.Crystal.Color = data.color
+		object.Tip.Color = data.color:Lerp(Color3.new(1, 1, 1), 0.32)
+		object.Base.Color = data.color:Lerp(Color3.new(0, 0, 0), 0.28)
+		object["Light Facet"].Color = object.Tip.Color
+	end
 	return {
-		part = part, startPosition = data.position, target = data.position,
-		startSpin = data.spin, targetSpin = data.spin, currentSpin = data.spin, elapsed = 0,
+		object = object, samples = {}, rotation = CFrame.Angles(0.15, 0.4, 0.28), axis = Vector3.xAxis,
 	}
 end
 
@@ -88,7 +141,10 @@ local function showPickup(data)
 	Debris:AddItem(anchor, 1.1)
 end
 
-local function receiveSnapshot(snapshot)
+--[[
+	Keeps the latest motion samples for every active drop.
+]]
+local function receiveSnapshot(snapshot, sampledAt)
 	local seen = {}
 	for _, data in snapshot do
 		seen[data.key] = true
@@ -97,36 +153,139 @@ local function receiveSnapshot(snapshot)
 			visual = createDrop(data)
 			visuals[data.key] = visual
 		end
-		visual.startPosition = visual.part.Position
-		visual.startSpin = visual.currentSpin
-		visual.target = data.position
-		visual.targetSpin = data.spin
-		visual.elapsed = 0
+		data.time = sampledAt
+		local samples = visual.samples
+		if #samples == 4 then table.remove(samples, 1) end
+		table.insert(samples, data)
+		visual.removedAt = nil
 	end
 	for key, visual in visuals do
 		if not seen[key] then
-			visual.part:Destroy()
-			visuals[key] = nil
+			visual.removedAt = visual.removedAt or sampledAt
 		end
 	end
 end
 
+--[[
+	Updates a drop at the current playback time.
+]]
+local function renderDrop(visual, playbackTime)
+	local samples = visual.samples
+	local before = samples[1]
+	if playbackTime < before.time then return end
+	local after = before
+	for _, sample in samples do
+		after = sample
+		if sample.time >= playbackTime then break end
+		before = sample
+	end
+	local duration = after.time - before.time
+	local alpha = if duration > 0 then math.clamp((playbackTime - before.time) / duration, 0, 1) else 0
+	local position = before.position:Lerp(after.position, alpha)
+	local spin = before.spin + (after.spin - before.spin) * alpha
+	if position == visual.position and spin == visual.spin then return end
+	if visual.position then
+		local axis = Vector3.yAxis:Cross(position - visual.position)
+		if axis.Magnitude > 0.001 then visual.axis = axis.Unit end
+		visual.rotation = CFrame.fromAxisAngle(visual.axis, (spin - visual.spin) * 1.4) * visual.rotation
+	end
+	visual.position = position
+	visual.spin = spin
+	local object = visual.object
+	object:PivotTo(CFrame.new(position) * visual.rotation)
+	if not object.Parent then object.Parent = displayFolder end
+end
+
+--[[
+	Queues the brainrot's reaction to a confirmed drop.
+]]
+local function queueDropPoses(sources, sampledAt)
+	local camera = workspace.CurrentCamera
+	if not camera then return end
+	local cameraPosition = camera.CFrame.Position
+	for _, model in sources do
+		local pad = model.Parent
+		if not pad or not pad:IsA("BasePart") then continue end
+		if (pad.Position - cameraPosition).Magnitude > dropAnimationDistance then continue end
+		local pose = poses[model]
+		if not pose then
+			local rest = model:GetPivot()
+			local foot = pad.CFrame * CFrame.new(0, pad.Size.Y * 0.5, 0)
+			local side = if math.floor(pad.Position.X + pad.Position.Z) % 2 == 0 then 1 else -1
+			pose = { pad = pad, rest = rest, foot = foot, offset = foot:ToObjectSpace(rest), side = side }
+			poses[model] = pose
+		end
+		pose.startedAt = sampledAt - dropWindup
+	end
+end
+
+--[[
+	Applies the anticipation, hop, or landing pose for a drop.
+]]
+local function renderDropPose(model, pose, elapsed)
+	local height, pitch, roll
+	if elapsed < dropWindup then
+		local t = elapsed / dropWindup
+		height, pitch, roll = 0.08 * t, -0.09 * t, -0.06 * t
+	elseif elapsed < dropWindup + dropHop then
+		local t = (elapsed - dropWindup) / dropHop
+		local lift = 4 * t * (1 - t)
+		height = 0.08 + 0.60 * lift
+		pitch = -0.09 + 0.16 * t + 0.12 * lift
+		roll = -0.06 + 0.12 * t + 0.11 * lift
+	else
+		local t = (elapsed - dropWindup - dropHop) / dropSettle
+		local ease = (1 - t) ^ 2
+		height, pitch, roll = 0.08 * ease, 0.07 * ease, 0.06 * ease
+	end
+	model:PivotTo(pose.foot * CFrame.new(0, height, 0) * CFrame.Angles(pitch, 0, roll * pose.side) * pose.offset)
+end
+
 -- // INITIALIZATION // --
-remote.OnClientEvent:Connect(function(kind, data)
+displayFolder = Instance.new("Folder")
+displayFolder.Name = "LocalDropVisuals"
+displayFolder.Parent = workspace
+shardTemplate = buildShardTemplate()
+
+local snapshotConnection = remote.OnClientEvent:Connect(function(kind, data, sampledAt, sources)
 	if kind == "Snapshot" then
-		receiveSnapshot(data)
+		receiveSnapshot(data, sampledAt)
+		if sources then queueDropPoses(sources, sampledAt) end
 	elseif kind == "Pickup" then
 		for _, pickup in data do showPickup(pickup) end
 	end
 end)
 
-RunService.RenderStepped:Connect(function(dt)
-	for _, visual in visuals do
-		visual.elapsed += dt
-		local alpha = math.clamp(visual.elapsed / 0.2, 0, 1)
-		local position = visual.startPosition:Lerp(visual.target, alpha)
-		local spin = visual.startSpin + (visual.targetSpin - visual.startSpin) * alpha
-		visual.currentSpin = spin
-		visual.part.CFrame = CFrame.new(position) * CFrame.Angles(spin, spin * 0.6, math.pi / 4)
+local renderConnection = RunService.PreRender:Connect(function()
+	local playbackTime = workspace:GetServerTimeNow() - playbackDelay
+	for key, visual in visuals do
+		if visual.removedAt and playbackTime >= visual.removedAt then
+			visual.object:Destroy()
+			visuals[key] = nil
+		else
+			renderDrop(visual, playbackTime)
+		end
 	end
+	for model, pose in poses do
+		local elapsed = playbackTime - pose.startedAt
+		if model.Parent ~= pose.pad then
+			poses[model] = nil
+		elseif elapsed >= dropWindup + dropHop + dropSettle then
+			model:PivotTo(pose.rest)
+			poses[model] = nil
+		elseif elapsed >= 0 then
+			renderDropPose(model, pose, elapsed)
+		end
+	end
+end)
+
+script.Destroying:Connect(function()
+	snapshotConnection:Disconnect()
+	renderConnection:Disconnect()
+	for _, visual in visuals do visual.object:Destroy() end
+	for model, pose in poses do
+		if model.Parent == pose.pad then model:PivotTo(pose.rest) end
+	end
+	displayFolder:Destroy()
+	shardTemplate:Destroy()
 end)

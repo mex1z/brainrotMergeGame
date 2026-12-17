@@ -1,7 +1,11 @@
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
 local Icons = require(script.Parent.PackIcons)
 local MenuMotion = require(script.Parent.MenuMotion)
 local MenuWindows = require(script.Parent.MenuWindows)
 local Rebirth = require(script.Parent.Rebirth)
+local BuyControl = require(script.Parent.BuyControl)
 local Currency = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Currency"))
 
 local Hud = {}
@@ -108,7 +112,7 @@ local function chestPanel(root, leftRail)
 	overlay.ZIndex = 10
 	overlay.Visible = false
 
-	local leftPosition = UDim2.fromScale(0.016, 0.478)
+	local leftPosition = UDim2.new(0, 8, 0.42, 0)
 	local window = make("Frame", overlay, "BeltChest", UDim2.fromOffset(390, 328), leftPosition)
 	window.AnchorPoint = Vector2.new(0, 0.5)
 	window.Active = true
@@ -117,14 +121,14 @@ local function chestPanel(root, leftRail)
 	window.BackgroundTransparency = 0.02
 	window.UIStroke.Thickness = 3
 	chestStuds(window, 90, 0.82)
-	MenuMotion.entrance(window, leftPosition, UDim2.fromScale(-1, 0.478), overlay)
+	MenuMotion.entrance(window, leftPosition, UDim2.fromScale(-1, leftPosition.Y.Scale), overlay)
 
 	local scale = Instance.new("UIScale")
 	scale.Parent = window
 	local function fit()
 		local viewport = root.AbsoluteSize
 		local designScale = math.max(0.65, math.min(viewport.X / 1669, viewport.Y / 1080))
-		scale.Scale = math.max(0.01, math.min(designScale, viewport.X * 0.94 / 390, viewport.Y * 0.82 / 328))
+		scale.Scale = math.max(0.01, math.min(designScale, viewport.X * 0.94 / 390, viewport.Y * 0.58 / 328))
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
@@ -299,37 +303,34 @@ function Hud.create()
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRail)
 	fitRail()
-	local wallet = make("Frame", root, "Wallet", UDim2.fromOffset(160, 68), UDim2.fromScale(0.015, 0.98))
+	local wallet = make("Frame", root, "Wallet", UDim2.fromOffset(176, 96), UDim2.new(0, 14, 1, -14))
 	wallet.AnchorPoint = Vector2.new(0, 1)
 	local walletScale = Instance.new("UIScale")
 	walletScale.Parent = wallet
-	local function fitWallet()
-		local viewport = root.AbsoluteSize
-		walletScale.Scale = 1.5 * math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.45, 1)
-	end
-	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitWallet)
-	fitWallet()
-	local cash = currency(wallet, "Cash", 34, gold)
-	local shards = currency(wallet, "Shards", 0, blue)
+	local cash = currency(wallet, "Cash", 62, gold)
+	cash.Size = UDim2.fromOffset(118, 30)
+	local shards = currency(wallet, "Shards", 28, blue)
 	local cashPlus = make("ImageButton", cash.Parent, "BuyCash", UDim2.fromOffset(16, 16), UDim2.fromOffset(0, 9))
-	cashPlus.Image = "rbxassetid://73131040548841"
-	cashPlus.ScaleType = Enum.ScaleType.Fit
+	local plusIcon = make("ImageLabel", cashPlus, "PlusIcon", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0))
+	plusIcon.Image = "rbxassetid://73131040548841"
+	plusIcon.ScaleType = Enum.ScaleType.Fit
+	local bobbleTiming = TweenInfo.new(0.65, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+	local bobble = TweenService:Create(plusIcon, bobbleTiming, { Position = UDim2.fromOffset(0, -2) })
+	cashPlus.Destroying:Once(function()
+		bobble:Destroy()
+	end)
+	bobble:Play()
 	local function positionCashPlus()
-		cashPlus.Position = UDim2.fromOffset(34 + math.min(cash.TextBounds.X, cash.AbsoluteSize.X) + 4, 9)
+		local renderedWidth = math.min(cash.TextBounds.X, cash.AbsoluteSize.X)
+		cashPlus.Position = UDim2.fromOffset(38 + renderedWidth / walletScale.Scale, 9)
 	end
 	cash:GetPropertyChangedSignal("TextBounds"):Connect(positionCashPlus)
 	positionCashPlus()
-	local premium = make("TextButton", root, "Premium", UDim2.fromOffset(155, 36), UDim2.fromScale(0.985, 0.98))
+	local premium = make("TextButton", root, "Premium", UDim2.fromOffset(155, 36), UDim2.new(1, -14, 1, -14))
 	premium.AnchorPoint = Vector2.new(1, 1)
 	premium.Text = ""
 	local premiumScale = Instance.new("UIScale")
 	premiumScale.Parent = premium
-	local function fitPremium()
-		local viewport = root.AbsoluteSize
-		premiumScale.Scale = math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.6, 1)
-	end
-	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPremium)
-	fitPremium()
 	local premiumFrame = make("Frame", premium, "IconFrame", UDim2.fromOffset(36, 36), UDim2.fromOffset(0, 0))
 	skin(premiumFrame, gold, 10, night)
 	local premiumIcon = Icons.draw("Premium", premiumFrame, 25, UDim2.fromOffset(5, 5))
@@ -413,33 +414,48 @@ function Hud.create()
 	fitRebirth()
 	Rebirth.create(root, rebirth, wallet)
 
-	local footer = make("Frame", root, "Purchase", UDim2.fromOffset(280, 88), UDim2.new(0.5, 0, 1, -14))
-	MenuWindows.setPurchase(footer)
-	footer.AnchorPoint = Vector2.new(0.5, 1)
-	skin(footer, night, 16, outline)
-	local footerScale = Instance.new("UIScale")
-	footerScale.Parent = footer
-	local function fitFooter()
+	local purchase = BuyControl.create(root)
+	MenuWindows.setPurchase(purchase.frame)
+	local purchaseWidth = purchase.frame.Size.X.Offset + 10
+	local purchaseBottom = 22
+	purchase.frame.Position = UDim2.new(0.5, 0, 1, -purchaseBottom)
+	local function fitBottomHud()
 		local viewport = root.AbsoluteSize
-		footerScale.Scale = math.clamp(math.min(viewport.X / 800, viewport.Y / 600), 0.45, 1)
+		if viewport.X <= 0 or viewport.Y <= 0 then return end
+		local hudScale = math.clamp(math.min(viewport.X / 440, viewport.Y / 600), 0.35, 1)
+		local buyScale = math.min(1.12, math.max(0.9, viewport.Y / 655), (viewport.X - 28) / purchaseWidth)
+		local sideSpace = (viewport.X - purchaseWidth * buyScale) / 2 - 24
+		local stacked = sideSpace < 176 * hudScale
+		local sideScale = math.max(0.35, math.min(hudScale, (viewport.X - 38) / 331))
+		local abovePurchase = -purchaseBottom - 91 * buyScale
+		local bottom = if stacked then abovePurchase else -14
+		purchase.scale.Scale = buyScale
+		walletScale.Scale = if stacked then sideScale else math.min(1.3 * hudScale, sideSpace / 176)
+		premiumScale.Scale = if stacked then sideScale else hudScale
+		wallet.Position = UDim2.new(0, 14, 1, bottom)
+		local touchControls = UserInputService.TouchEnabled
+		local premiumBottom = if touchControls then math.min(bottom, -104) else bottom
+		local premiumRight = if touchControls and viewport.X > viewport.Y then -112 else -14
+		local premiumLeft = viewport.X + premiumRight - 155 * premiumScale.Scale
+		if premiumLeft < (viewport.X + purchaseWidth * buyScale) / 2 then
+			premiumBottom = math.min(premiumBottom, abovePurchase)
+		end
+		premium.Position = UDim2.new(1, premiumRight, 1, premiumBottom)
+		positionCashPlus()
 	end
-	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitFooter)
-	fitFooter()
-	local hint = text(footer, "Hint", "", UDim2.fromOffset(280, 26), UDim2.fromOffset(0, 0), 12, white)
-	hint.TextXAlignment = Enum.TextXAlignment.Center
-	hint.TextWrapped = true
-	skin(hint, night, 10)
-	local quantityToggle = button(footer, "Quantity", "×1", UDim2.fromOffset(58, 48), UDim2.fromOffset(211, 31), blue, ink)
-	quantityToggle.TextSize = 16
-	local buy = button(footer, "BuyBrainrot", "", UDim2.fromOffset(194, 48), UDim2.fromOffset(11, 31), lime, ink)
-	buy.TextScaled = true
-	local buyTextLimit = Instance.new("UITextSizeConstraint")
-	buyTextLimit.MaxTextSize = 18
-	buyTextLimit.Parent = buy
-	local buyPadding = Instance.new("UIPadding")
-	buyPadding.PaddingLeft = UDim.new(0, 10)
-	buyPadding.PaddingRight = UDim.new(0, 10)
-	buyPadding.Parent = buy
+	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBottomHud)
+	fitBottomHud()
+	local notice = text(root, "ActionNotice", "", UDim2.fromScale(0.66, 0.09), UDim2.fromScale(0.5, 0.075), 16, white, true)
+	notice.AnchorPoint = Vector2.new(0.5, 0.5)
+	notice.TextXAlignment = Enum.TextXAlignment.Center
+	notice.TextStrokeColor3 = night
+	notice.TextStrokeTransparency = 0.15
+	notice.TextWrapped = true
+	notice.TextScaled = true
+	notice.Visible = false
+	local noticeSize = Instance.new("UITextSizeConstraint")
+	noticeSize.MaxTextSize = 16
+	noticeSize.Parent = notice
 
 	local flare = make("ImageLabel", root, "MergeReward", UDim2.fromOffset(0, 0), UDim2.fromScale(0.5, 0.5))
 	flare.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -448,9 +464,9 @@ function Hud.create()
 	flare.ImageTransparency = 1
 
 	return {
-		gui = gui, cash = cash, shards = shards, hint = hint, buy = buy, premium = premium, cashPlus = cashPlus,
+		gui = gui, cash = cash, shards = shards, notice = notice, purchase = purchase, premium = premium, cashPlus = cashPlus,
 		shopToggle = shopToggle, backpackToggle = backpack,
-		flare = flare, quantityToggle = quantityToggle, chest = chestPanel(root, leftRail),
+		flare = flare, chest = chestPanel(root, leftRail),
 		recycle = recyclePanel(root, leftRail),
 	}
 end

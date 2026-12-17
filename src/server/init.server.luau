@@ -32,6 +32,7 @@ end
 local remotes = ReplicatedStorage.Shared.Remotes
 local dropVisuals = remotes.DropVisuals
 local action = remotes.BoardAction
+local dropSources = {}
 
 local function addNameplate(unit, pad, extent, form)
 	local badge = Instance.new("BillboardGui")
@@ -118,14 +119,17 @@ local function dropShard(session, index)
 	local base = tierColors[tier.tier]
 	local color = if tier.stars == 1 then base:Lerp(Color3.new(1, 1, 1), 0.4)
 		elseif tier.stars == 3 then base:Lerp(Color3.new(0, 0, 0), 0.3) else base
-	if not ShardPhysics.add(session.shardPhysics, index, tier.shards, color) then return false end
+	if not ShardPhysics.add(session.shardPhysics, index, tier.shards, color, nil, session.autoCollect) then return false end
+	local pad = session.plot.pads[index] or session.plot.exclusivePads[index - Board.capacity]
+	local model = pad:FindFirstChild("Character")
+	if model then table.insert(dropSources, model) end
 	if index > Board.capacity then return true end
 	local boxCount = #session.board.chests
 	for _, drop in session.shardPhysics.drops do
 		if drop.chestTier then boxCount += 1 end
 	end
 	if boxCount < Board.chest.pendingLimit and dropRandom:NextNumber() < Board.chest.chance then
-		ShardPhysics.add(session.shardPhysics, index, 0, Board.chest.boxes[tier.tier].color, tier.tier)
+		ShardPhysics.add(session.shardPhysics, index, 0, Board.chest.boxes[tier.tier].color, tier.tier, session.autoCollect)
 	end
 	return true
 end
@@ -891,7 +895,7 @@ while true do
 				session.nextDrop[index] = now + dropRandom:NextNumber(4.5, 5.5)
 			end
 		end
-		local full = #session.shardPhysics.drops >= ShardPhysics.capacity
+		local full = ShardPhysics.isFull(session.shardPhysics, session.autoCollect)
 		if full ~= session.full then
 			session.full = full
 			session.plot.catcherStatus.Visible = full
@@ -899,7 +903,7 @@ while true do
 	end
 	visualClock += elapsed
 	if visualClock >= 0.2 then
-		visualClock = 0
+		visualClock %= 0.2
 		local snapshot = {}
 		for owner, session in sessions do
 			for _, drop in session.shardPhysics.drops do
@@ -907,6 +911,8 @@ while true do
 					color = drop.color, chest = drop.chestTier ~= nil, spin = drop.spin})
 			end
 		end
-		dropVisuals:FireAllClients("Snapshot", snapshot)
+		local sources = if #dropSources > 0 then dropSources else nil
+		dropVisuals:FireAllClients("Snapshot", snapshot, workspace:GetServerTimeNow(), sources)
+		table.clear(dropSources)
 	end
 end

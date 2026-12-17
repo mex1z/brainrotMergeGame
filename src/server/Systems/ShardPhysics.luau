@@ -56,8 +56,16 @@ local function updateBeltPosition(drop)
 		+ segment.side * drop.lateral + Vector3.yAxis * drop.hop
 end
 
-function ShardPhysics.add(state, slot, value, color, chestTier)
-	if #state.drops >= ShardPhysics.capacity then return false end
+--[[
+	Reports whether the plot has room for another drop.
+]]
+function ShardPhysics.isFull(state, autoCollect)
+	local limit = if autoCollect then ShardPhysics.capacity + #state.paths else ShardPhysics.capacity
+	return #state.drops >= limit
+end
+
+function ShardPhysics.add(state, slot, value, color, chestTier, autoCollect)
+	if ShardPhysics.isFull(state, autoCollect) then return false end
 	local path = state.paths[slot]
 	state.nextId = (state.nextId or 0) + 1
 	local drop = {
@@ -82,6 +90,7 @@ local function confineToTray(drop, tray)
 	if x ~= p.X and v.X * p.X > 0 then v = Vector3.new(-v.X * 0.55, v.Y, v.Z) end
 	if z ~= p.Z and v.Z * p.Z > 0 then v = Vector3.new(v.X, v.Y, -v.Z * 0.55) end
 	if p.Y < floor and v.Y < 0 then
+		drop.landedFor = drop.landedFor or 0
 		local bounce = if v.Y < -2 then -v.Y * 0.48 else 0
 		v = Vector3.new(v.X, bounce, v.Z)
 	end
@@ -92,6 +101,7 @@ end
 local function advance(drop, state, dt)
 	local tray = state.tray
 	if drop.arrived then
+		if drop.landedFor then drop.landedFor += dt end
 		local damping = math.exp(-2.7 * dt)
 		drop.velocity = Vector3.new(drop.velocity.X * damping, drop.velocity.Y - gravity * dt, drop.velocity.Z * damping)
 		drop.position += drop.velocity * dt
@@ -203,7 +213,7 @@ function ShardPhysics.step(state, elapsed, pickupPosition, chestSpace, autoColle
 	for index = #drops, 1, -1 do
 		local drop = drops[index]
 		local offset = pickupPosition and (pickupPosition - drop.position)
-		if (autoCollect or (offset and math.abs(offset.Y) <= 6
+		if ((autoCollect and drop.landedFor and drop.landedFor >= 0.25) or (offset and math.abs(offset.Y) <= 6
 			and horizontal(offset).Magnitude <= pickupRadius))
 			and (not drop.chestTier or #chests < (chestSpace or 0)) then
 			if drop.chestTier then

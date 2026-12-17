@@ -38,7 +38,7 @@ local function createGui(playerGui)
 	label.Name = "Message"
 	label.AnchorPoint = Vector2.new(0.5, 0.5)
 	label.Position = UDim2.fromScale(0.5, 0.17)
-	label.Size = UDim2.new(0.84, 0, 0, 68)
+	label.Size = UDim2.fromScale(0.84, 0.18)
 	label.BackgroundTransparency = 1
 	label.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
 	label.TextColor3 = Color3.new(1, 1, 1)
@@ -51,7 +51,6 @@ local function createGui(playerGui)
 	label.Visible = false
 	label.Parent = gui
 	local sizeLimit = Instance.new("UITextSizeConstraint")
-	sizeLimit.MinTextSize = 16
 	sizeLimit.MaxTextSize = 32
 	sizeLimit.Parent = label
 	scale = Instance.new("UIScale")

@@ -31,40 +31,60 @@ function MenuMotion.entrance(window, restingPosition, entryPosition, visibilityS
 	end)
 end
 
+--[[ Starts a swing from its resting side. ]]
+function MenuMotion.swing(item, rotation, angle, duration)
+	item.Rotation = rotation - angle
+	local timing = TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+	local tween = TweenService:Create(item, timing, { Rotation = rotation + angle })
+	tween:Play()
+	return tween
+end
+
 --[[ Gives artwork a hover response without moving its control. ]]
 function MenuMotion.icon(window, target, icon)
 	local scale = Instance.new("UIScale")
 	scale.Parent = icon
 	local grow = TweenService:Create(scale, iconTiming, { Scale = 1.07 })
 	local shrink = TweenService:Create(scale, iconTiming, { Scale = 1 })
-	local straighten = TweenService:Create(icon, iconTiming, { Rotation = 0 })
-	local wobble = TweenService:Create(icon, TweenInfo.new(0.38, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 7 })
-	target.MouseEnter:Connect(function()
-		if not window.Visible then return end
+	local rotation = icon.Rotation
+	local straighten = TweenService:Create(icon, iconTiming, { Rotation = rotation })
+	local wobble
+	local function stopSwing()
+		if wobble then
+			wobble:Cancel()
+			wobble:Destroy()
+			wobble = nil
+		end
+	end
+	local enter = target.MouseEnter:Connect(function()
+		if not window.Visible or wobble then return end
 		straighten:Cancel()
 		shrink:Cancel()
-		icon.Rotation = -7
 		grow:Play()
-		wobble:Play()
+		wobble = MenuMotion.swing(icon, rotation, 7, 0.38)
 	end)
-	target.MouseLeave:Connect(function()
-		wobble:Cancel()
+	local leave = target.MouseLeave:Connect(function()
+		if not wobble then return end
+		stopSwing()
 		grow:Cancel()
 		shrink:Play()
 		straighten:Play()
 	end)
 	local visibility = window:GetPropertyChangedSignal("Visible"):Connect(function()
 		if window.Visible then return end
-		wobble:Cancel()
+		stopSwing()
 		grow:Cancel()
 		shrink:Cancel()
 		straighten:Cancel()
-		icon.Rotation = 0
+		icon.Rotation = rotation
 		scale.Scale = 1
 	end)
 	icon.Destroying:Once(function()
 		visibility:Disconnect()
-		for _, tween in { grow, shrink, straighten, wobble } do
+		enter:Disconnect()
+		leave:Disconnect()
+		stopSwing()
+		for _, tween in { grow, shrink, straighten } do
 			tween:Destroy()
 		end
 	end)
@@ -77,24 +97,26 @@ function MenuMotion.button(window, button)
 	local grow = TweenService:Create(scale, buttonTiming, { Scale = 1.05 })
 	local reset = TweenService:Create(scale, buttonTiming, { Scale = 1 })
 	local press = TweenService:Create(scale, pressTiming, { Scale = 0.96 })
-	local wobble = TweenService:Create(button, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 3 })
-	local hovering = false
+	local rotation = button.Rotation
+	local wobble
 
 	local function stopHover()
-		hovering = false
 		press:Cancel()
 		grow:Cancel()
-		wobble:Cancel()
-		button.Rotation = 0
+		if wobble then
+			wobble:Cancel()
+			wobble:Destroy()
+			wobble = nil
+		end
+		button.Rotation = rotation
 		reset:Play()
 	end
 
 	button.MouseEnter:Connect(function()
-		if not window.Visible or not button.Interactable then return end
-		hovering = true
+		if not window.Visible or not button.Interactable or wobble then return end
 		reset:Cancel()
-		button.Rotation = -3
-		wobble:Play()
+		press:Cancel()
+		wobble = MenuMotion.swing(button, rotation, 3, 0.25)
 		grow:Play()
 	end)
 	button.MouseLeave:Connect(stopHover)
@@ -106,7 +128,7 @@ function MenuMotion.button(window, button)
 	end)
 	button.MouseButton1Up:Connect(function()
 		press:Cancel()
-		if hovering then grow:Play() else reset:Play() end
+		if wobble then grow:Play() else reset:Play() end
 	end)
 	button:GetPropertyChangedSignal("Interactable"):Connect(function()
 		if not button.Interactable then stopHover() end
@@ -120,7 +142,8 @@ function MenuMotion.button(window, button)
 	end)
 	button.Destroying:Once(function()
 		visibility:Disconnect()
-		for _, tween in { grow, reset, press, wobble } do
+		if wobble then wobble:Destroy() end
+		for _, tween in { grow, reset, press } do
 			tween:Destroy()
 		end
 	end)

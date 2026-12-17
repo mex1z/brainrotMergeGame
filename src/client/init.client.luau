@@ -13,6 +13,7 @@ local player = Players.LocalPlayer
 local Board = require(modules:WaitForChild("Board"))
 local Currency = require(modules:WaitForChild("Currency"))
 local Hud = require(uiModules:WaitForChild("Hud"))
+local BuyControl = require(uiModules:WaitForChild("BuyControl"))
 local Index = require(uiModules:WaitForChild("Index"))
 local Shop = require(uiModules:WaitForChild("Shop"))
 Index.create()
@@ -28,7 +29,6 @@ ui.premium.Activated:Connect(function()
 	MarketplaceService:PromptPremiumPurchase(player)
 end)
 
-local notice
 local animation
 local quantity = 1
 local quotedPrice = 0
@@ -42,15 +42,10 @@ local recycleData
 local function refresh()
 	local cash = player:GetAttribute("Cash") or 0
 	local shards = player:GetAttribute("Shards") or 0
-	local queued = player:GetAttribute("Queued") or 0
-	local ready = player:GetAttribute("ReadyCash") or 0
 	local buyTier = Board.tiers[player:GetAttribute("BuyTier") or 1]
 	local count = player:GetAttribute("BuyCount" .. quantity) or 0
-	local batch = if count > 1 then " ×" .. count else ""
 	quotedPrice = count * buyTier.buyPrice
-	ui.buy.Text = if count > 0 then "Buy " .. buyTier.label .. batch .. "   $" .. Currency.format(quotedPrice) else "Plot full"
-	ui.buy.Active = count > 0
-	ui.buy.AutoButtonColor = count > 0
+	BuyControl.update(ui.purchase, buyTier, quantity, count, "$" .. Currency.format(quotedPrice), cash >= quotedPrice)
 	ui.cash.Text = "$" .. Currency.format(cash)
 	local chest = chestTier and Board.chest.boxes[chestTier]
 	if chest then Hud.setChest(ui.chest, chest, chestTier) end
@@ -63,14 +58,9 @@ local function refresh()
 	ui.chest.unlock.AutoButtonColor = canUnlock
 	ui.chest.unlockLabel.TextTransparency = if canUnlock then 0 else 0.4
 	ui.shards.Text = Currency.format(shards)
-	ui.hint.Text = notice or (if count > 0 and count < quantity then "Only " .. count .. " of " .. quantity .. " fit after auto-merging"
-		elseif ready > 0 then "Step on green to claim your cash"
-		elseif shards > 0 then "Step on red to sell your shards"
-		elseif queued > 0 then "Your shards are selling"
-		else "Walk over shards in the blue catcher")
 end
 
-for _, attribute in {"Cash", "Shards", "Queued", "ReadyCash", "SellRate", "BuyTier"} do
+for _, attribute in {"Cash", "Shards", "BuyTier"} do
 	player:GetAttributeChangedSignal(attribute):Connect(refresh)
 end
 refresh()
@@ -106,6 +96,11 @@ player:GetAttributeChangedSignal("RecycleAvailable"):Connect(refreshRecycle)
 player:GetAttributeChangedSignal("RecycleOptions"):Connect(refreshRecycle)
 refreshRecycle()
 
+--[[ Shows the Lucky Box toggle when there are boxes waiting and the panel is closed. ]]
+local function refreshChestBadge()
+	ui.chest.badge.Visible = chestCount > 0 and not ui.chest.overlay.Visible
+end
+
 local function refreshChests()
 	local raw = player:GetAttribute("ChestQueue") or ""
 	local revision, list = raw:match("^(%d+):(.*)$")
@@ -119,11 +114,12 @@ local function refreshChests()
 	if count == 0 then ui.chest.overlay.Visible = false end
 	chestRevision = tonumber(revision) or 0
 	chestCount, chestTier = count, queue[1]
-	ui.chest.badge.Visible = count > 0
+	refreshChestBadge()
 	ui.chest.count.Text = tostring(count)
 	refresh()
 end
 player:GetAttributeChangedSignal("ChestQueue"):Connect(refreshChests)
+ui.chest.overlay:GetPropertyChangedSignal("Visible"):Connect(refreshChestBadge)
 refreshChests()
 
 ui.chest.badge.Activated:Connect(function() ui.chest.overlay.Visible = chestCount > 0 end)
@@ -154,14 +150,13 @@ for _, amount in Board.buyQuantities do
 	player:GetAttributeChangedSignal("BuyCount" .. amount):Connect(refresh)
 end
 local quantityIndex = 1
-ui.quantityToggle.Activated:Connect(function()
+ui.purchase.toggle.Activated:Connect(function()
 	quantityIndex = quantityIndex % #Board.buyQuantities + 1
 	quantity = Board.buyQuantities[quantityIndex]
-	ui.quantityToggle.Text = "×" .. quantity
 	refresh()
 end)
-ui.buy.Activated:Connect(function()
-	if ui.buy.Active then action:FireServer("Buy", quantity, quotedPrice) end
+ui.purchase.buy.Activated:Connect(function()
+	if ui.purchase.buy.Interactable then action:FireServer("Buy", quantity, quotedPrice) end
 end)
 
 local messageId = 0
@@ -176,16 +171,15 @@ action.OnClientEvent:Connect(function(message, merged, event)
 		refresh()
 		return
 	end
-	notice = message
-	refresh()
-	messageId += 1
-	local currentId = messageId
-	task.delay(4, function()
-		if currentId == messageId then
-			notice = nil
-			refresh()
-		end
-	end)
+	if typeof(message) == "string" and message ~= "" then
+		ui.notice.Text = message
+		ui.notice.Visible = true
+		messageId += 1
+		local currentId = messageId
+		task.delay(4, function()
+			if currentId == messageId and ui.notice.Parent then ui.notice.Visible = false end
+		end)
+	end
 	if merged then
 		if animation then animation:Cancel() end
 		ui.flare.Size = UDim2.fromOffset(35, 35)

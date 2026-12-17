@@ -29,7 +29,8 @@ local function showPanel()
 		corner(w)
 		return w
 	end
-	local open = widget("TextButton", gui, "Open", UDim2.fromOffset(88, 36), UDim2.new(1, -102, 0, 12))
+	local open = widget("TextButton", gui, "Open", UDim2.fromOffset(88, 36), UDim2.new(1, -14, 0, 12))
+	open.AnchorPoint = Vector2.new(1, 0)
 	open.Text = "Admin"
 	local panel = Instance.new("Frame")
 	panel.Name = "Panel"
@@ -39,6 +40,14 @@ local function showPanel()
 	panel.BackgroundColor3 = Color3.fromRGB(20, 30, 48)
 	panel.Visible = false
 	panel.Parent = gui
+	local panelScale = Instance.new("UIScale")
+	panelScale.Parent = panel
+	local function fitPanel()
+		local viewport = gui.AbsoluteSize
+		panelScale.Scale = math.clamp(math.min((viewport.X - 24) / 300, (viewport.Y - 24) / 284), 0.01, 1)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPanel)
+	fitPanel()
 	corner(panel)
 	local title = widget("TextLabel", panel, "Title", UDim2.fromOffset(190, 32), UDim2.fromOffset(12, 10))
 	title.Text = "Player admin"

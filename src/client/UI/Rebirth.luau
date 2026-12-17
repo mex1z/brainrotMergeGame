@@ -84,8 +84,18 @@ end
 function Rebirth.create(root, toggle, wallet)
 	local player = Players.LocalPlayer
 	local action = ReplicatedStorage.Shared:WaitForChild("Remotes"):WaitForChild("BoardAction")
-	local walletBonus = label(wallet, "RebirthMultiplier", "", 0, -23, 180, 22, 2, Enum.Font.GothamBold, 15)
+	local walletBonus = label(wallet, "RebirthMultiplier", "", 0, 0, 176, 22, 2, Enum.Font.GothamMedium, 15)
 	walletBonus.TextXAlignment = Enum.TextXAlignment.Left
+	walletBonus.UIStroke.Enabled = false
+	walletBonus.BackgroundColor3 = Color3.fromRGB(19, 29, 48)
+	walletBonus.BackgroundTransparency = 0.15
+	local bonusCorner = Instance.new("UICorner")
+	bonusCorner.CornerRadius = UDim.new(0, 6)
+	bonusCorner.Parent = walletBonus
+	local bonusPadding = Instance.new("UIPadding")
+	bonusPadding.PaddingLeft = UDim.new(0, 8)
+	bonusPadding.PaddingRight = UDim.new(0, 8)
+	bonusPadding.Parent = walletBonus
 	local window = place("Frame", root, "RebirthWindow", 0, 0, designSize.X, designSize.Y, 30)
 	window.AnchorPoint = Vector2.new(0.5, 0.5)
 	window.Position = UDim2.fromScale(0.5, 0.5)
