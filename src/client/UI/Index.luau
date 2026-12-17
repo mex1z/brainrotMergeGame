@@ -1,61 +1,154 @@
+-- // VARIABLES // --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local modules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules")
 local Board = require(modules:WaitForChild("Board"))
 local Currency = require(modules:WaitForChild("Currency"))
 local Icons = require(script.Parent.PackIcons)
+local MenuMotion = require(script.Parent.MenuMotion)
 local MenuWindows = require(script.Parent.MenuWindows)
-local Index = {}
 
-local function label(parent, text, size, position, fontSize)
-	local item = Instance.new("TextLabel")
+local Index = {}
+local designSize = Vector2.new(969, 606)
+local bookImage = "rbxassetid://139708774639649"
+local studs = "rbxassetid://90209837303824"
+local cardColors = {
+	Color3.fromRGB(255, 72, 72),
+	Color3.fromRGB(0, 187, 255),
+	Color3.fromRGB(62, 234, 45),
+	Color3.fromRGB(106, 66, 255),
+	Color3.fromRGB(255, 217, 0),
+}
+
+-- // FUNCTIONS // --
+
+--[[ Creates an element within the Index layout. ]]
+local function element(class, parent, name, size, position, depth)
+	local item = Instance.new(class)
+	item.Name = name
 	item.BackgroundTransparency = 1
+	item.BorderSizePixel = 0
 	item.Size = size
 	item.Position = position
-	item.Font = Enum.Font.GothamBlack
-	item.Text = text
-	item.TextColor3 = Color3.new(1, 1, 1)
-	item.TextSize = fontSize
-	item.TextStrokeTransparency = 0.2
-	item.TextWrapped = true
+	item.ZIndex = depth
 	item.Parent = parent
 	return item
 end
 
-local function rounded(parent, radius)
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, radius)
-	corner.Parent = parent
+--[[ Applies an outlined studded surface. ]]
+local function surface(item, top, bottom, transparency, thickness, tileSize)
+	item.BackgroundColor3 = top
+	item.BackgroundTransparency = transparency
+	if bottom then
+		item.BackgroundColor3 = Color3.new(1, 1, 1)
+		local gradient = Instance.new("UIGradient")
+		gradient.Color = ColorSequence.new(top, bottom)
+		gradient.Rotation = 90
+		gradient.Parent = item
+	end
+
+	local border = Instance.new("UIStroke")
+	border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	border.Color = Color3.new(0, 0, 0)
+	border.Thickness = thickness
+	border.Parent = item
+
+	if tileSize then
+		local texture = element("ImageLabel", item, "Studs", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), item.ZIndex + 1)
+		texture.Image = studs
+		texture.ImageTransparency = 0.5
+		texture.ScaleType = Enum.ScaleType.Tile
+		texture.TileSize = UDim2.fromOffset(tileSize, tileSize)
+	end
 end
 
-local function addImageSurface(parent, image, transparency, tileSize)
-	local surface = Instance.new("ImageLabel")
-	surface.Name = "StuddedSurface"
-	surface.Size = UDim2.fromScale(1, 1)
-	surface.BackgroundTransparency = 1
-	surface.Image = image
-	surface.ImageTransparency = transparency or 0
-	surface.ScaleType = if tileSize then Enum.ScaleType.Tile else Enum.ScaleType.Stretch
-	if tileSize then surface.TileSize = tileSize end
-	surface.ZIndex = parent.ZIndex
-	surface.Parent = parent
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
-	corner.Parent = surface
-	return surface
+--[[ Creates readable text for a header or card. ]]
+local function label(parent, name, value, size, position, textSize, font)
+	local item = element("TextLabel", parent, name, size, position, parent.ZIndex + 2)
+	item.Text = value
+	item.TextColor3 = Color3.new(1, 1, 1)
+	item.Font = font or Enum.Font.LuckiestGuy
+	item.TextScaled = true
+	item.TextWrapped = true
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MaxTextSize = textSize
+	limit.Parent = item
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Parent = item
+	return item
 end
 
+--[[ Gives an Index card a staggered entrance and a hover lift. ]]
+local function animateCard(holder, card, index)
+	local scale = Instance.new("UIScale")
+	scale.Parent = card
+	local delay = (index - 1) % 6 * 0.025
+	local enter = TweenService:Create(scale, TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, delay), { Scale = 1 })
+	local lift = TweenService:Create(scale, TweenInfo.new(0.20, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.045 })
+	local settle = TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { Scale = 1 })
+	holder.MouseEnter:Connect(function()
+		enter:Cancel()
+		settle:Cancel()
+		lift:Play()
+	end)
+	holder.MouseLeave:Connect(function()
+		lift:Cancel()
+		settle:Play()
+	end)
+	holder.Destroying:Once(function()
+		enter:Destroy()
+		lift:Destroy()
+		settle:Destroy()
+	end)
+	return function(isOpen)
+		enter:Cancel()
+		lift:Cancel()
+		settle:Cancel()
+		scale.Scale = if isOpen then 0.84 else 1
+		if isOpen then enter:Play() end
+	end
+end
+
+--[[ Builds a card for a discoverable brainrot. ]]
+local function buildCard(list, index, form)
+	local holder = element("Frame", list, "Brainrot" .. index, UDim2.fromOffset(286, 240), UDim2.fromOffset(0, 0), 33)
+	holder.LayoutOrder = index
+	local card = element("Frame", holder, "Card", UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), 33)
+	card.AnchorPoint = Vector2.new(0.5, 0.5)
+	local animate = animateCard(holder, card, index)
+	local color = cardColors[form.tier]
+	surface(card, color, Color3.new(1, 1, 1), 0.6, 4, 82)
+	local name = label(card, "BrainrotName", "???", UDim2.new(1, -24, 0, 53), UDim2.fromOffset(12, 7), 30)
+	name.TextColor3 = color:Lerp(Color3.new(1, 1, 1), 0.48)
+	label(card, "Tier", "TIER " .. form.tier .. "  " .. string.rep("★", form.stars), UDim2.fromScale(1, 0.18), UDim2.fromScale(0, 0.36), 27)
+	local amount = "+" .. Currency.format(Board.discoveryReward(form)) .. " SHARDS"
+	label(card, "DiscoveryReward", string.upper(amount), UDim2.fromScale(1, 0.14), UDim2.fromScale(0, 0.55), 27)
+	local badge = element("Frame", card, "RewardStatus", UDim2.fromOffset(171, 61), UDim2.fromOffset(142.5, 197.5), 35)
+	badge.AnchorPoint = Vector2.new(0.5, 0.5)
+	surface(badge, Color3.fromRGB(34, 42, 45), nil, 0.55, 2, 62)
+	local status = label(badge, "Status", "LOCKED", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), 34)
+	local badgeScale = Instance.new("UIScale")
+	badgeScale.Parent = badge
+	local pulse = TweenService:Create(badgeScale, TweenInfo.new(0.24, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, true), { Scale = 1.14 })
+	badge.Destroying:Once(function()
+		pulse:Destroy()
+	end)
+	return { name = name, badge = badge, status = status, animate = animate, pulse = pulse, badgeScale = badgeScale }
+end
+
+--[[ Builds the Index and keeps its cards in sync with the player's discoveries. ]]
 function Index.create()
+	local player = Players.LocalPlayer
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "BrainrotIndex"
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-	local root = Instance.new("Frame")
-	root.Size = UDim2.fromScale(1, 1)
-	root.BackgroundTransparency = 1
-	root.Parent = gui
+	gui.Parent = player:WaitForChild("PlayerGui")
+	local root = element("Frame", gui, "Root", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), 1)
+
 
 	local toggle = Instance.new("TextButton")
 	toggle.Name = "IndexToggle"
@@ -69,7 +162,9 @@ function Index.create()
 	toggle.TextColor3 = Color3.fromRGB(20, 38, 48)
 	toggle.TextXAlignment = Enum.TextXAlignment.Right
 	toggle.Parent = root
-	rounded(toggle, 13)
+	local corner = Instance.new('UICorner')
+	corner.CornerRadius = UDim.new(0, 13)
+	corner.Parent = toggle
 	local toggleStroke = Instance.new("UIStroke")
 	toggleStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	toggleStroke.Color = Color3.fromRGB(19, 29, 48)
@@ -86,7 +181,7 @@ function Index.create()
 	book.BackgroundTransparency = 1
 	book.Size = UDim2.fromOffset(33, 33)
 	book.Position = UDim2.fromOffset(6, 6)
-	book.Image = "rbxassetid://139708774639649"
+	book.Image = bookImage
 	book.ScaleType = Enum.ScaleType.Fit
 	book.Parent = toggle
 	Icons.hover(toggle, book)
@@ -102,144 +197,101 @@ function Index.create()
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitToggle)
 	fitToggle()
 
-	local window = Instance.new("Frame")
-	window.Name = "IndexWindow"
+
+	local window = element("Frame", root, "IndexWindow", UDim2.fromOffset(designSize.X, designSize.Y), UDim2.fromScale(0.5, 0.5), 30)
 	window.AnchorPoint = Vector2.new(0.5, 0.5)
-	window.Position = UDim2.fromScale(0.5, 0.5)
-	window.Size = UDim2.fromOffset(850, 500)
-	window.BackgroundColor3 = Color3.fromRGB(29, 37, 60)
 	window.Visible = false
 	MenuWindows.register(window)
-	window.Parent = root
-	addImageSurface(window, Icons.frame("Purple"), 0.88, UDim2.fromOffset(300, 78))
-	rounded(window, 16)
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(9, 16, 29)
-	stroke.Thickness = 4
-	stroke.Parent = window
+	MenuMotion.entrance(window)
+
 	local scale = Instance.new("UIScale")
 	scale.Parent = window
 	local function fit()
-		local size = root.AbsoluteSize
-		scale.Scale = math.clamp(math.min(size.X * 0.8 / 850, size.Y * 0.65 / 500), 0.1, 0.75)
-		window.Position = UDim2.fromScale(0.5, 0.5)
+		local viewport = root.AbsoluteSize
+		local width = if viewport.X < viewport.Y then 0.93 else 0.8
+		scale.Scale = math.max(0.01, math.min(viewport.X * width / designSize.X, viewport.Y * 0.72 / designSize.Y))
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
 
-	local header = Instance.new("ImageLabel")
-	header.Name = "Header"
-	header.BackgroundTransparency = 1
-	header.Image = "rbxassetid://80880187294365"
-	header.Size = UDim2.new(1, -24, 0, 60)
-	header.Position = UDim2.fromOffset(12, 10)
-	header.Parent = window
-	local title = label(header, "BRAINROT INDEX", UDim2.new(1, -90, 1, 0), UDim2.fromOffset(22, 0), 27)
+	local header = element("Frame", window, "Header", UDim2.fromOffset(874, 92), UDim2.fromOffset(3, 3), 32)
+	surface(header, Color3.fromRGB(50, 197, 255), Color3.fromRGB(38, 83, 144), 0, 5, 90)
+	local title = label(header, "Title", "INDEX", UDim2.fromOffset(475, 84), UDim2.fromOffset(176, 3), 86, Enum.Font.Arcade)
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	local close = Instance.new("TextButton")
-	close.Size = UDim2.fromOffset(44, 44)
-	close.Position = UDim2.new(1, -51, 0.5, -22)
-	close.BackgroundColor3 = Color3.fromRGB(223, 65, 69)
-	close.Font = Enum.Font.GothamBlack
-	close.Text = "×"
-	close.TextColor3 = Color3.new(1, 1, 1)
-	close.TextSize = 30
-	close.Parent = header
-	Icons.close(close)
-	rounded(close, 9)
+	local headerBook = element("ImageLabel", header, "Book", UDim2.fromOffset(142, 142), UDim2.fromOffset(53, 39), 35)
+	headerBook.AnchorPoint = Vector2.new(0.5, 0.5)
+	headerBook.Image = bookImage
+	headerBook.ScaleType = Enum.ScaleType.Fit
+	MenuMotion.icon(window, headerBook, headerBook)
 
-	local list = Instance.new("ScrollingFrame")
-	list.Name = "BrainrotGrid"
-	list.Position = UDim2.fromOffset(20, 85)
-	list.Size = UDim2.fromOffset(530, 344)
-	list.BackgroundColor3 = Color3.fromRGB(17, 24, 40)
-	list.BorderSizePixel = 0
-	list.ScrollBarThickness = 6
-	list.CanvasSize = UDim2.fromOffset(0, 0)
-	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	list.Parent = window
-	rounded(list, 10)
+	local close = element("TextButton", window, "Close", UDim2.fromOffset(82, 92), UDim2.fromOffset(883, 3), 34)
+	surface(close, Color3.fromRGB(255, 57, 34), Color3.fromRGB(162, 34, 28), 0, 5, 90)
+	Icons.close(close)
+	close.CloseIcon.Size = UDim2.fromOffset(57, 57)
+	close.CloseIcon.ZIndex = 36
+	MenuMotion.icon(window, close, close.CloseIcon)
+
+	local body = element("Frame", window, "Body", UDim2.fromOffset(963, 494), UDim2.fromOffset(3, 109), 31)
+	surface(body, Color3.fromRGB(150, 255, 153), nil, 0.7, 5)
+	local list = element("ScrollingFrame", body, "Brainrots", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), 32)
+	list.Active = true
+	list.ScrollingDirection = Enum.ScrollingDirection.Y
+	list.ScrollBarThickness = 7
+	list.CanvasSize = UDim2.fromOffset(0, math.ceil(#Board.tiers / 3) * 270 + 8)
 	local padding = Instance.new("UIPadding")
-	padding.PaddingTop = UDim.new(0, 10)
-	padding.PaddingLeft = UDim.new(0, 10)
+	padding.PaddingTop = UDim.new(0, 15)
+	padding.PaddingLeft = UDim.new(0, 13)
+	padding.PaddingRight = UDim.new(0, 13)
 	padding.Parent = list
 	local grid = Instance.new("UIGridLayout")
-	grid.CellSize = UDim2.fromOffset(122, 138)
-	grid.CellPadding = UDim2.fromOffset(7, 7)
+	grid.CellSize = UDim2.fromOffset(286, 240)
+	grid.CellPadding = UDim2.fromOffset(30, 30)
+	grid.FillDirectionMaxCells = 3
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.Parent = list
 
-	local detail = Instance.new("Frame")
-	detail.Name = "Details"
-	detail.Position = UDim2.fromOffset(565, 85)
-	detail.Size = UDim2.fromOffset(265, 344)
-	detail.BackgroundColor3 = Color3.fromRGB(40, 53, 77)
-	detail.Parent = window
-	rounded(detail, 10)
-	local detailTitle = label(detail, "", UDim2.new(1, -24, 0, 78), UDim2.fromOffset(12, 28), 24)
-	local detailTier = label(detail, "", UDim2.new(1, -24, 0, 48), UDim2.fromOffset(12, 126), 20)
-	local detailYield = label(detail, "", UDim2.new(1, -24, 0, 60), UDim2.fromOffset(12, 202), 18)
-	detailYield.TextColor3 = Color3.fromRGB(193, 245, 112)
-	local footer = label(window, "15 BRAINROTS  •  5 TIERS", UDim2.fromOffset(530, 42), UDim2.fromOffset(20, 442), 19)
-	footer.BackgroundColor3 = Color3.fromRGB(17, 24, 40)
-	footer.BackgroundTransparency = 0
-	footer.ZIndex = 2
-	rounded(footer, 10)
-	local claim = Instance.new("TextButton")
-	claim.Name = "ClaimAll"
-	claim.Position = UDim2.fromOffset(565, 442)
-	claim.Size = UDim2.fromOffset(265, 42)
-	claim.BackgroundColor3 = Color3.fromRGB(116, 203, 70)
-	claim.Font = Enum.Font.GothamBlack
-	claim.TextColor3 = Color3.new(1, 1, 1)
-	claim.TextSize = 17
-	claim.Parent = window
-	rounded(claim, 10)
-
-	local cardImages = {"rbxassetid://105847562945222", "rbxassetid://101109265270105", "rbxassetid://78777511179772", "rbxassetid://105945070177153", "rbxassetid://96058623308571"}
-	local player = Players.LocalPlayer
-	local action = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"):WaitForChild("BoardAction")
-	local names = {}
-	local selected = 1
+	local cards = {}
+	for index, form in Board.tiers do
+		cards[index] = buildCard(list, index, form)
+	end
+	window:GetPropertyChangedSignal("Visible"):Connect(function()
+		for _, card in cards do
+			card.animate(window.Visible)
+			if not window.Visible then
+				card.pulse:Cancel()
+				card.badgeScale.Scale = 1
+			end
+		end
+	end)
+	local previousProgress
 	local function refresh()
 		local progress = player:GetAttribute("IndexProgress") or ""
-		local count, reward = 0, 0
 		for index, form in Board.tiers do
-			local status = string.sub(progress, index, index)
-			local unlocked = status == "1" or status == "2"
-			if unlocked then count += 1 end
-			if status == "1" then reward += form.buyPrice end
-			if names[index] then names[index].Text = if unlocked then form.label else "???" end
+			local card = cards[index]
+			local state = string.sub(progress, index, index)
+			local unlocked = state == "1" or state == "2"
+			if window.Visible and previousProgress and unlocked and string.sub(previousProgress, index, index) == "0" then
+				card.pulse:Play()
+			end
+			card.name.Text = if unlocked then string.upper(form.label) else "???"
+			card.status.Text = if unlocked then "AWARDED" else "LOCKED"
+			card.badge.BackgroundColor3 = if unlocked then Color3.fromRGB(64, 153, 56) else Color3.fromRGB(34, 42, 45)
 		end
-		local form = Board.tiers[selected]
-		local status = string.sub(progress, selected, selected)
-		detailTitle.Text = if status == "1" or status == "2" then form.label else "???"
-		detailTier.Text = "Tier " .. form.tier .. "  " .. string.rep(utf8.char(0x2605), form.stars)
-		detailYield.Text = if status == "1" or status == "2" then Currency.format(form.shards) .. " shards / 5s" else "??? shards / 5s"
-		footer.Text = "Unlocked: " .. count .. " / " .. #Board.tiers
-		claim.Text = if reward > 0 then "Claim all  $" .. Currency.format(reward) else "No rewards to claim"
-		claim.AutoButtonColor = reward > 0
+		previousProgress = progress
 	end
-	for index, form in Board.tiers do
-		local card = Instance.new("ImageButton")
-		card.Name = "Brainrot" .. index
-		card.LayoutOrder = index
-		card.BackgroundTransparency = 1
-		card.Image = cardImages[form.tier]
-		card.Parent = list
-		local cardName = label(card, form.label, UDim2.new(1, -12, 0, 72), UDim2.fromOffset(6, 16), 12)
-		names[index] = cardName
-		label(card, "Tier " .. form.tier .. "  " .. string.rep(utf8.char(0x2605), form.stars), UDim2.new(1, -8, 0, 38), UDim2.fromOffset(4, 90), 12)
-		card.Activated:Connect(function()
-			selected = index
-			refresh()
-		end)
-	end
-	player:GetAttributeChangedSignal("IndexProgress"):Connect(refresh)
-	claim.Activated:Connect(function() action:FireServer("ClaimIndexRewards") end)
+	local change = player:GetAttributeChangedSignal("IndexProgress"):Connect(refresh)
+	gui.Destroying:Once(function()
+		change:Disconnect()
+	end)
 	refresh()
-	toggle.Activated:Connect(function() window.Visible = not window.Visible end)
-	close.Activated:Connect(function() window.Visible = false end)
+
+	toggle.Activated:Connect(function()
+		window.Visible = not window.Visible
+	end)
+	close.Activated:Connect(function()
+		window.Visible = false
+	end)
 end
 
+-- // INITIALIZATION // --
 return Index

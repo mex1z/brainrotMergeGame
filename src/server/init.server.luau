@@ -151,19 +151,30 @@ local function refreshRecycle(player, session)
 	end
 end
 
+--[[ Awards pending discoveries and publishes the updated Index. ]]
 local function refreshIndex(player, board, notification)
 	local status = {}
 	local previous = player:GetAttribute("IndexProgress")
 	local discoveries = {}
-	for index = 1, #Board.tiers do
+	local shardsAwarded = 0
+	for index, form in Board.tiers do
 		local key = tostring(index)
-		table.insert(status, if board.indexClaimed[key] then "2" elseif board.discovered[key] then "1" else "0")
+		if board.discovered[key] and not board.indexClaimed[key] then
+			shardsAwarded += Board.discoveryReward(form)
+			board.indexClaimed[key] = true
+		end
+		table.insert(status, if board.indexClaimed[key] then "2" else "0")
 		if previous and string.sub(previous, index, index) == "0" and board.discovered[key] then
 			local session = sessions[player]
 			local slot = table.find(board.slots, index)
 			local pad = session and session.plot.pads[slot or 1]
 			if pad then table.insert(discoveries, {tier = index, pad = pad, position = pad.Position}) end
 		end
+	end
+	if shardsAwarded > 0 then
+		board.shards += shardsAwarded
+		player:SetAttribute("Shards", board.shards)
+		action:FireClient(player, "Index rewards: +" .. Currency.format(shardsAwarded) .. " shards", false)
 	end
 	player:SetAttribute("IndexProgress", table.concat(status))
 	if #discoveries > 0 or notification then remotes.DiscoveryReveal:FireClient(player, discoveries, notification) end
@@ -176,6 +187,18 @@ local function refreshSale(player, session)
 	end
 	Map.updateSign(session.plot, board.sellRate, board.queued, board.ready)
 	refreshRecycle(player, session)
+end
+
+--[[ Calculates the player's permanent rebirth bonus. ]]
+local function rebirthMultiplier(board)
+	local count = board.rebirthCount or (if board.reborn then 1 else 0)
+	return count + 1
+end
+
+--[[ Calculates the cash multiplier used for shard sales and cash offers. ]]
+local function sellMultiplier(session)
+	local pass = Passes.multipliers[session.multiplierLevel]
+	return (if pass then pass.multiplier else 1) * (if session.vip then 2 else 1) * rebirthMultiplier(session.board)
 end
 
 local function shardProduction(player, board)
@@ -210,8 +233,7 @@ end
 
 local function updatePassLabels(session)
 	local plot = session.plot
-	local ownedPass = Passes.multipliers[session.multiplierLevel]
-	if plot.owner then plot.owner:SetAttribute("SellMultiplier", (if ownedPass then ownedPass.multiplier else 1) * (if session.vip then 2 else 1)) end
+	if plot.owner then plot.owner:SetAttribute("SellMultiplier", sellMultiplier(session)) end
 	plot.AutoClaimLabel.Text = if session.autoClaim then "Auto-claim\nOwned" else "Auto-claim\n30 Robux"
 	local nextPass = Passes.multipliers[session.multiplierLevel + 1]
 	plot.SellMultiplierLabel.Text = if nextPass
@@ -268,8 +290,7 @@ MarketplaceService.ProcessReceipt = function(receipt)
 			refreshBackpack(player, session)
 		else
 			local production = shardProduction(player, session.board)
-			local pass = Passes.multipliers[session.multiplierLevel]
-			local multiplier = (if pass then pass.multiplier else 1) * (if session.vip then 2 else 1)
+			local multiplier = sellMultiplier(session)
 			local premium = if player.MembershipType == Enum.MembershipType.Premium then 1.2 else 1
 			local reward = math.floor(math.min(production, session.board.sellRate) * Board.shardPrice * multiplier * premium * seconds)
 			session.board.cash = math.min(1e100, session.board.cash + reward)
@@ -493,6 +514,7 @@ local function join(player)
 	player:SetAttribute("Cash", session.board.cash)
 	player:SetAttribute("Shards", session.board.shards)
 	player:SetAttribute("PlotName", plot.vacantLabel)
+	player:SetAttribute("RebirthMultiplier", rebirthMultiplier(session.board))
 	player:SetAttribute("BuyTier", session.board.buyTier)
 	player:SetAttribute("ChestQueue", "0:" .. table.concat(session.board.chests, ","))
 	refreshBuyQuotes(player, session.board)
@@ -520,6 +542,33 @@ end
 action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 	local session = sessions[player]
 	if not session or not session.profile:IsActive() then return end
+	if command == "Rebirth" then
+		local board = session.board
+		local multiplier = rebirthMultiplier(board)
+		local cost = Board.rebirthCost(multiplier)
+		if quantity == multiplier and cost and board.shards >= cost then
+			board.rebirthCount = multiplier
+			board.shards = 0
+			board.queued = 0
+			session.saleClock = 0
+			board.cash = 0
+			board.ready = 0
+			board.slots = Board.new().slots
+			board.buyTier = 1
+			for index = 1, Board.capacity do
+				renderSlot(session, index)
+			end
+			Map.updateMerge(session.plot, board.slots, #Board.tiers)
+			Map.updateBuyTier(session.plot, Board.tiers[1], Board.tiers[2])
+			player:SetAttribute("BuyTier", board.buyTier)
+			player:SetAttribute("RebirthMultiplier", rebirthMultiplier(board))
+			updatePassLabels(session)
+			refreshSale(player, session)
+			refreshBuyQuotes(player, board)
+			action:FireClient(player, "Rebirth unlocked! " .. rebirthMultiplier(board) .. "x cash from shard sales.", false)
+		end
+		return
+	end
 	if command == "PurchaseRelease" or command == "EquipRelease" or command == "UnequipRelease" then
 		if type(quantity) ~= "number" or quantity % 1 ~= 0 then return end
 		local now = os.clock()
@@ -556,23 +605,6 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 		player:SetAttribute("ShardProduction", shardProduction(player, session.board))
 		return
 	end
-	if command == "ClaimIndexRewards" then
-		local reward = 0
-		for index, form in Board.tiers do
-			local key = tostring(index)
-			if session.board.discovered[key] and not session.board.indexClaimed[key] then
-				session.board.indexClaimed[key] = true
-				reward += form.buyPrice
-			end
-		end
-		if reward > 0 then
-			session.board.cash += reward
-			refreshSale(player, session)
-			refreshIndex(player, session.board)
-			action:FireClient(player, "Index rewards: $" .. Currency.format(reward), false)
-		end
-		return
-	end
 	if command == "AdminSetCash" then
 		if player.UserId ~= adminUserId then return end
 		local target = typeof(quantity) == "number" and Players:GetPlayerByUserId(quantity)
@@ -598,6 +630,8 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 		end
 		targetSession.board = Board.new()
 		targetSession.profile.Data.board = targetSession.board
+		target:SetAttribute("RebirthMultiplier", rebirthMultiplier(targetSession.board))
+		updatePassLabels(targetSession)
 		targetSession.profile.Data.releaseEquipment = {}
 		targetSession.shardPhysics.drops = {}
 		targetSession.loot:ClearAllChildren()
@@ -827,9 +861,7 @@ while true do
 			session.saleClock += elapsed
 			local seconds = math.floor(session.saleClock)
 			if seconds > 0 then
-				local pass = Passes.multipliers[session.multiplierLevel]
-				local multiplier = (if pass then pass.multiplier else 1) * (if session.vip then 2 else 1)
-				Board.convert(board, seconds, multiplier, player.MembershipType == Enum.MembershipType.Premium)
+				Board.convert(board, seconds, sellMultiplier(session), player.MembershipType == Enum.MembershipType.Premium)
 				if session.autoClaim then Board.claim(board) end
 				session.saleClock = if board.queued == 0 then 0 else session.saleClock - seconds
 				refreshSale(player,session)

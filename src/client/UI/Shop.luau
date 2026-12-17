@@ -6,7 +6,7 @@ local ShopProducts = require(ReplicatedStorage.Shared.Modules.ShopProducts)
 local Currency = require(ReplicatedStorage.Shared.Modules.Currency)
 local Players = game:GetService("Players")
 local MarketplaceService = game:GetService("MarketplaceService")
-local TweenService = game:GetService("TweenService")
+local MenuMotion = require(script.Parent.MenuMotion)
 local MenuWindows = require(script.Parent.MenuWindows)
 local Icons = require(script.Parent.PackIcons)
 local Shop = {}
@@ -61,7 +61,7 @@ local function outlinedDisplay(item)
 end
 
 --[[ Keeps the currency symbol and price centered as a single group. ]]
-local function pricePlate(parent, price, size, position, color, textSize)
+local function pricePlate(window, parent, price, size, position, color, textSize)
 	local plate = Instance.new("TextButton")
 	plate.Name = "Price"
 	plate.Text = ""
@@ -102,75 +102,8 @@ local function pricePlate(parent, price, size, position, color, textSize)
 	amount.LayoutOrder = 2
 	amount.ZIndex = 35
 	outlinedDisplay(amount)
-	local buttonScale = Instance.new("UIScale")
-	buttonScale.Parent = plate
-	local grow = TweenService:Create(buttonScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad), {Scale = 1.05})
-	local reset = TweenService:Create(buttonScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad), {Scale = 1})
-	local press = TweenService:Create(buttonScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad), {Scale = 0.96})
-	local wobble = TweenService:Create(plate, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = 3})
-	plate.MouseEnter:Connect(function()
-		reset:Cancel()
-		plate.Rotation = -3
-		wobble:Play()
-		grow:Play()
-	end)
-	plate.MouseLeave:Connect(function()
-		press:Cancel()
-		wobble:Cancel()
-		plate.Rotation = 0
-		grow:Cancel()
-		reset:Play()
-	end)
-	plate.MouseButton1Down:Connect(function()
-		grow:Cancel()
-		reset:Cancel()
-		press:Play()
-	end)
-	plate.MouseButton1Up:Connect(function()
-		press:Cancel()
-		grow:Play()
-	end)
-	plate.Destroying:Connect(function()
-		wobble:Cancel()
-		press:Cancel()
-		grow:Cancel()
-		reset:Cancel()
-	end)
+	MenuMotion.button(window, plate)
 	return plate, amount, robux
-end
-
---[[ Gives offer artwork a playful response to pointer movement. ]]
-local function animateOffer(window, target, icon)
-	local iconScale = Instance.new("UIScale")
-	iconScale.Parent = icon
-	local settleTiming = TweenInfo.new(0.18, Enum.EasingStyle.Quad)
-	local grow = TweenService:Create(iconScale, settleTiming, {Scale = 1.07})
-	local shrink = TweenService:Create(iconScale, settleTiming, {Scale = 1})
-	local straighten = TweenService:Create(icon, settleTiming, {Rotation = 0})
-	local wobble = TweenService:Create(icon, TweenInfo.new(0.38, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = 7})
-	target.MouseEnter:Connect(function()
-		if not window.Visible then return end
-		straighten:Cancel()
-		shrink:Cancel()
-		icon.Rotation = -7
-		grow:Play()
-		wobble:Play()
-	end)
-	target.MouseLeave:Connect(function()
-		wobble:Cancel()
-		grow:Cancel()
-		shrink:Play()
-		straighten:Play()
-	end)
-	window:GetPropertyChangedSignal("Visible"):Connect(function()
-		if window.Visible then return end
-		wobble:Cancel()
-		grow:Cancel()
-		shrink:Cancel()
-		straighten:Cancel()
-		icon.Rotation = 0
-		iconScale.Scale = 1
-	end)
 end
 
 --[[ Shows the exclusive inventory and lets players manage their equipped units. ]]
@@ -195,18 +128,7 @@ local function buildBackpack(root, toggle, openShop)
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
-	local entrance = TweenService:Create(panel, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-		Position = shopCenter,
-	})
-	panel:GetPropertyChangedSignal("Visible"):Connect(function()
-		entrance:Cancel()
-		if panel.Visible then
-			panel.Position = UDim2.fromScale(0.5, 1.4)
-			entrance:Play()
-		else
-			panel.Position = shopCenter
-		end
-	end)
+	MenuMotion.entrance(panel)
 
 	local header = Instance.new("Frame")
 	header.Size = UDim2.new(1, -20, 0, 76)
@@ -224,7 +146,7 @@ local function buildBackpack(root, toggle, openShop)
 	bag.ZIndex = 33
 	bag.AnchorPoint = Vector2.new(0.5, 0.5)
 	bag.Position = UDim2.fromOffset(47, 29)
-	animateOffer(panel, bag, bag)
+	MenuMotion.icon(panel, bag, bag)
 	local title = label(header, "BACKPACK", UDim2.new(1, -180, 1, 0), UDim2.fromOffset(99, 0), Color3.new(1, 1, 1), 63)
 	title.Font = Enum.Font.Arcade
 	title.TextXAlignment = Enum.TextXAlignment.Left
@@ -238,7 +160,7 @@ local function buildBackpack(root, toggle, openShop)
 	addBorder(close, 3)
 	texture(close, studs, 78, 34)
 	Icons.close(close)
-	animateOffer(panel, close, close.CloseIcon)
+	MenuMotion.icon(panel, close, close.CloseIcon)
 	close.Activated:Connect(function() panel.Visible = false end)
 	toggle.Activated:Connect(function() panel.Visible = not panel.Visible end)
 
@@ -257,7 +179,7 @@ local function buildBackpack(root, toggle, openShop)
 	local empty = label(body, "YOU HAVE NO\nEXCLUSIVE\nBRAINROTS", UDim2.fromScale(0.92, 0.57), UDim2.fromScale(0.04, 0.05), Color3.new(1, 1, 1), 53)
 	empty.ZIndex = 33
 	outlinedDisplay(empty)
-	local shopButton, shopText = pricePlate(body, "", UDim2.fromOffset(170, 55), UDim2.new(0.5, -85, 0.65, 0), Color3.fromRGB(21, 255, 0), 33)
+	local shopButton, shopText = pricePlate(panel, body, "", UDim2.fromOffset(170, 55), UDim2.new(0.5, -85, 0.65, 0), Color3.fromRGB(21, 255, 0), 33)
 	shopText.Text = "SHOP"
 	shopButton.Activated:Connect(openShop)
 
@@ -317,7 +239,7 @@ local function buildBackpack(root, toggle, openShop)
 			for _, item in model:GetDescendants() do
 				if item:IsA("BasePart") then item.Anchored = true end
 			end
-			model:PivotTo(CFrame.Angles(0, math.pi, 0))
+			model:PivotTo(CFrame.identity)
 			model.Parent = world
 			local bounds, size = model:GetBoundingBox()
 			local camera = Instance.new("Camera")
@@ -344,50 +266,7 @@ local function buildBackpack(root, toggle, openShop)
 		outlinedDisplay(equip)
 		equip.AnchorPoint = Vector2.new(0.5, 0.5)
 		equip.Position = UDim2.fromScale(0.5, 0.88)
-		local buttonScale = Instance.new("UIScale")
-		buttonScale.Parent = equip
-		local hover = TweenService:Create(buttonScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad), {Scale = 1.05})
-		local reset = TweenService:Create(buttonScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad), {Scale = 1})
-		local press = TweenService:Create(buttonScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad), {Scale = 0.96})
-		local wobble = TweenService:Create(equip, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Rotation = 3})
-		equip.MouseEnter:Connect(function()
-			reset:Cancel()
-			equip.Rotation = -3
-			hover:Play()
-			wobble:Play()
-		end)
-		equip.MouseLeave:Connect(function()
-			press:Cancel()
-			hover:Cancel()
-			wobble:Cancel()
-			equip.Rotation = 0
-			reset:Play()
-		end)
-		equip.MouseButton1Down:Connect(function()
-			hover:Cancel()
-			reset:Cancel()
-			press:Play()
-		end)
-		equip.MouseButton1Up:Connect(function()
-			press:Cancel()
-			hover:Play()
-		end)
-		local visibility = panel:GetPropertyChangedSignal("Visible"):Connect(function()
-			if panel.Visible then return end
-			hover:Cancel()
-			reset:Cancel()
-			press:Cancel()
-			wobble:Cancel()
-			equip.Rotation = 0
-			buttonScale.Scale = 1
-		end)
-		equip.Destroying:Once(function()
-			visibility:Disconnect()
-			hover:Cancel()
-			reset:Cancel()
-			press:Cancel()
-			wobble:Cancel()
-		end)
+		MenuMotion.button(panel, equip)
 		equip.Activated:Connect(function()
 			action:FireServer(if equippedSlot then "UnequipRelease" else "EquipRelease", equippedSlot or rarity)
 		end)
@@ -456,18 +335,7 @@ function Shop.create(gui, toggle, backpackToggle, cashPlus)
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
-	local entrance = TweenService:Create(window, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-		Position = shopCenter,
-	})
-	window:GetPropertyChangedSignal("Visible"):Connect(function()
-		entrance:Cancel()
-		if window.Visible then
-			window.Position = UDim2.fromScale(0.5, 1.4)
-			entrance:Play()
-		else
-			window.Position = shopCenter
-		end
-	end)
+	MenuMotion.entrance(window)
 	local header = Instance.new("Frame")
 	header.Size = UDim2.new(1, -20, 0, 76)
 	header.Position = UDim2.fromOffset(10, 10)
@@ -513,7 +381,7 @@ function Shop.create(gui, toggle, backpackToggle, cashPlus)
 	exitImage.Parent = close
 	Icons.close(close)
 	close.CloseIcon.ZIndex = 36
-	animateOffer(window, close, close.CloseIcon)
+	MenuMotion.icon(window, close, close.CloseIcon)
 	addBorder(close, 3)
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Size = UDim2.new(1, -24, 1, -104)
@@ -558,7 +426,7 @@ function Shop.create(gui, toggle, backpackToggle, cashPlus)
 	boxIcon.ScaleType = Enum.ScaleType.Fit
 	boxIcon.ZIndex = 34
 	boxIcon.Parent = card
-	animateOffer(window, boxIcon, boxIcon)
+	MenuMotion.icon(window, boxIcon, boxIcon)
 	local name = label(card, "Release Lucky Box!", UDim2.fromOffset(358, 44), UDim2.fromOffset(250, 17), Color3.new(1, 1, 1), 34)
 	name.TextXAlignment = Enum.TextXAlignment.Left
 	outlinedDisplay(name)
@@ -579,8 +447,8 @@ function Shop.create(gui, toggle, backpackToggle, cashPlus)
 	outlinedDisplay(stars)
 	stars.ZIndex = 34
 	local boxPriceSize = UDim2.fromOffset(150, 53)
-	local single = pricePlate(card, ReleaseBox.price, boxPriceSize, UDim2.new(1, -169, 0, 64), Color3.fromRGB(21, 255, 0), 32)
-	local bundle = pricePlate(card, ReleaseBox.bundlePrice, boxPriceSize, UDim2.new(1, -169, 0, 139), Color3.fromRGB(255, 244, 0), 32)
+	local single = pricePlate(window, card, ReleaseBox.price, boxPriceSize, UDim2.new(1, -169, 0, 64), Color3.fromRGB(21, 255, 0), 32)
+	local bundle = pricePlate(window, card, ReleaseBox.bundlePrice, boxPriceSize, UDim2.new(1, -169, 0, 139), Color3.fromRGB(255, 244, 0), 32)
 	local eligibility = label(card, "RELEASE PACKS UNAVAILABLE", UDim2.fromOffset(169, 116), UDim2.new(1, -179, 0, 72), Color3.new(1, 1, 1), 16)
 	eligibility.ZIndex = 35
 	outlinedDisplay(eligibility)
@@ -643,11 +511,11 @@ function Shop.create(gui, toggle, backpackToggle, cashPlus)
 		icon.ScaleType = Enum.ScaleType.Fit
 		icon.ZIndex = 34
 		icon.Parent = tile
-		animateOffer(window, tile, icon)
+		MenuMotion.icon(window, tile, icon)
 		local description = label(tile, caption, UDim2.new(1, -10, 0, 54), UDim2.fromOffset(5, 113), Color3.new(1, 1, 1), 17)
 		description.ZIndex = 34
 		outlinedDisplay(description)
-		local purchase, amount, robux = pricePlate(tile, price, UDim2.new(0.6, 0, 0, 48), UDim2.new(0.2, 0, 1, -58), Color3.fromRGB(21, 255, 0), 28)
+		local purchase, amount, robux = pricePlate(window, tile, price, UDim2.new(0.6, 0, 0, 48), UDim2.new(0.2, 0, 1, -58), Color3.fromRGB(21, 255, 0), 28)
 		if productId then
 			purchase.Activated:Connect(function()
 				if Players.LocalPlayer:GetAttribute("ShopPurchasesReady") == true then

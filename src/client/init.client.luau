@@ -17,7 +17,7 @@ local Index = require(uiModules:WaitForChild("Index"))
 local Shop = require(uiModules:WaitForChild("Shop"))
 Index.create()
 local action = shared:WaitForChild("Remotes"):WaitForChild("BoardAction")
-local ui = Hud.create(Board.chest)
+local ui = Hud.create()
 ui.gui.Parent = player:WaitForChild("PlayerGui")
 task.spawn(Shop.create, ui.gui, ui.shopToggle, ui.backpackToggle, ui.cashPlus)
 ui.premium.Visible = player.MembershipType ~= Enum.MembershipType.Premium
@@ -53,14 +53,15 @@ local function refresh()
 	ui.buy.AutoButtonColor = count > 0
 	ui.cash.Text = "$" .. Currency.format(cash)
 	local chest = chestTier and Board.chest.boxes[chestTier]
-	if chest then Hud.setChest(ui.chest, chest) end
+	if chest then Hud.setChest(ui.chest, chest, chestTier) end
 	ui.chest.status.Text = chestNotice or (if chest and cash < chest.price
 		then "Need $" .. Currency.format(chest.price - cash) .. " more to unlock"
-		else "Keep one pad free for a brainrot reward")
+		else "Keep one pad free for your reward.")
 	local canUnlock = chest ~= nil and cash >= chest.price and chestCount > 0
 	ui.chest.unlock.Active = canUnlock
+	ui.chest.unlock.Interactable = canUnlock
 	ui.chest.unlock.AutoButtonColor = canUnlock
-	ui.chest.unlock.TextTransparency = if canUnlock then 0 else 0.4
+	ui.chest.unlockLabel.TextTransparency = if canUnlock then 0 else 0.4
 	ui.shards.Text = Currency.format(shards)
 	ui.hint.Text = notice or (if count > 0 and count < quantity then "Only " .. count .. " of " .. quantity .. " fit after auto-merging"
 		elseif ready > 0 then "Step on green to claim your cash"

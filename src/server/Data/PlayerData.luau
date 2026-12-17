@@ -20,6 +20,8 @@ end
 
 local function validBoard(board)
 	if type(board) ~= "table" then return false end
+	if board.reborn ~= nil and type(board.reborn) ~= "boolean" then return false end
+	if board.rebirthCount ~= nil and not validInteger(board.rebirthCount, 0, Board.maxRebirths) then return false end
 	for _, key in {"cash", "shards", "queued", "ready"} do
 		if not validInteger(board[key], 0, 1e100) then return false end
 	end

@@ -1,5 +1,7 @@
 local Icons = require(script.Parent.PackIcons)
+local MenuMotion = require(script.Parent.MenuMotion)
 local MenuWindows = require(script.Parent.MenuWindows)
+local Rebirth = require(script.Parent.Rebirth)
 local Currency = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Currency"))
 
 local Hud = {}
@@ -77,79 +79,154 @@ local function currency(parent, name, y, color)
 	return value
 end
 
-local function chestPanel(root, leftRail, config)
-	local violet = Color3.fromRGB(100, 69, 168)
+--[[ Adds the game's stud texture inside a surface. ]]
+local function chestStuds(parent, size, transparency)
+	local texture = make("ImageLabel", parent, "Studs", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
+	texture.Image = "rbxassetid://90209837303824"
+	texture.ImageTransparency = transparency
+	texture.ScaleType = Enum.ScaleType.Tile
+	texture.TileSize = UDim2.fromOffset(size, size)
+	texture.ZIndex = parent.ZIndex + 1
+end
+
+--[[ Builds the compact Lucky Box window and its HUD toggle. ]]
+local function chestPanel(root, leftRail)
 	local badge = make("TextButton", leftRail, "PendingChests", UDim2.fromOffset(100, 50), UDim2.fromOffset(0, 106))
 	badge.Text = ""
-	local badgeFrame = make("Frame", badge, "IconFrame", UDim2.fromOffset(50, 50), UDim2.fromOffset(0, 0))
-	skin(badgeFrame, violet, 10, night)
-	local chestIcon = Icons.draw("Chest", badgeFrame, 36, UDim2.fromOffset(7, 7))
-	Icons.hover(badge, chestIcon)
-	local count = text(badge, "Count", "0", UDim2.fromOffset(45, 50), UDim2.fromOffset(57, 0), 24, white, true)
+	badge.AutoButtonColor = false
+	badge.Visible = false
+	local chestIcon = Icons.draw("Chest", badge, 48, UDim2.fromOffset(1, 1))
+	chestIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	chestIcon.Position = UDim2.fromOffset(25, 25)
+	MenuMotion.icon(badge, badge, chestIcon)
+	local count = text(badge, "Count", "0", UDim2.fromOffset(45, 50), UDim2.fromOffset(51, 0), 24, white, true)
 	count.Font = Enum.Font.LuckiestGuy
 	count.TextStrokeColor3 = night
 	count.TextStrokeTransparency = 0
-	badge.Visible = false
 
 	local overlay = make("Frame", root, "ChestOverlay", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
 	overlay.ZIndex = 10
 	overlay.Visible = false
 
-	local window = make("Frame", overlay, "BeltChest", UDim2.fromOffset(350, 440), UDim2.new(1, -14, 0.5, 0))
-	window.AnchorPoint = Vector2.new(1, 0.5)
-	window.ZIndex = 1
+	local leftPosition = UDim2.fromScale(0.016, 0.478)
+	local window = make("Frame", overlay, "BeltChest", UDim2.fromOffset(390, 328), leftPosition)
+	window.AnchorPoint = Vector2.new(0, 0.5)
 	window.Active = true
-	skin(window, night, 20, violet)
+	window.ClipsDescendants = true
+	skin(window, Color3.fromRGB(23, 30, 47), 2, Color3.fromRGB(9, 15, 26))
+	window.BackgroundTransparency = 0.02
+	window.UIStroke.Thickness = 3
+	chestStuds(window, 90, 0.82)
+	MenuMotion.entrance(window, leftPosition, UDim2.fromScale(-1, 0.478), overlay)
+
 	local scale = Instance.new("UIScale")
 	scale.Parent = window
 	local function fit()
 		local viewport = root.AbsoluteSize
-		scale.Scale = math.clamp(math.min((viewport.X - 28) / 350, (viewport.Y - 40) / 440), 0.1, 1)
+		local designScale = math.max(0.65, math.min(viewport.X / 1669, viewport.Y / 1080))
+		scale.Scale = math.max(0.01, math.min(designScale, viewport.X * 0.94 / 390, viewport.Y * 0.82 / 328))
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
 
-	local header = make("Frame", window, "Header", UDim2.fromOffset(318, 71), UDim2.fromOffset(16, 15))
-	skin(header, violet, 14)
-	local seal = make("Frame", header, "ChestSeal", UDim2.fromOffset(46, 46), UDim2.fromOffset(12, 12))
-	skin(seal, Color3.fromRGB(53, 36, 101), 9, gold)
-	Icons.draw("Chest", seal, 40, UDim2.fromOffset(3, 3))
-	local title = text(header, "Title", "", UDim2.fromOffset(186, 31), UDim2.fromOffset(72, 10), 22, white, true)
+	local header = make("Frame", window, "Header", UDim2.fromOffset(384, 62), UDim2.fromOffset(3, 3))
+	header.ZIndex = 3
+	header.BackgroundColor3 = Color3.new(1, 1, 1)
+	header.BackgroundTransparency = 0
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new(Color3.fromRGB(49, 159, 212), Color3.fromRGB(25, 35, 75))
+	gradient.Rotation = 90
+	gradient.Parent = header
+	chestStuds(header, 90, 0.65)
+	local divider = make("Frame", header, "Divider", UDim2.fromOffset(384, 3), UDim2.fromOffset(0, 59))
+	divider.BackgroundColor3 = Color3.fromRGB(9, 15, 26)
+	divider.BackgroundTransparency = 0
+	divider.ZIndex = 5
+	local headerIcon = Icons.draw("Chest", header, 62, UDim2.fromOffset(28, 0))
+	headerIcon.ZIndex = 5
+	local title = text(header, "Title", "LUCKY BOX", UDim2.fromOffset(230, 58), UDim2.fromOffset(77, 0), 36, white, false)
+	title.Font = Enum.Font.Arcade
 	title.TextScaled = true
+	title.TextXAlignment = Enum.TextXAlignment.Center
+	title.TextStrokeTransparency = 0
+	title.TextStrokeColor3 = Color3.fromRGB(9, 15, 26)
+	title.ZIndex = 6
 	local titleLimit = Instance.new("UITextSizeConstraint")
-	titleLimit.MaxTextSize = 22
+	titleLimit.MaxTextSize = 36
 	titleLimit.Parent = title
-	text(header, "Subtitle", "Unlock for one reward", UDim2.fromOffset(198, 20), UDim2.fromOffset(72, 43), 13, white)
-	local close = button(header, "Close", "×", UDim2.fromOffset(34, 34), UDim2.fromOffset(273, 18), panel, white)
+
+	local close = make("TextButton", header, "Close", UDim2.fromOffset(61, 60), UDim2.fromOffset(323, 0))
+	close.ZIndex = 5
+	close.Text = ""
+	skin(close, Color3.fromRGB(244, 84, 82), 0, Color3.fromRGB(39, 22, 40))
+	chestStuds(close, 90, 0.66)
 	Icons.close(close)
+	local closeIcon = close.CloseIcon
+	closeIcon.Size = UDim2.fromOffset(41, 42)
+	closeIcon.ImageTransparency = 0.4
+	closeIcon.ZIndex = 7
+	MenuMotion.icon(overlay, close, closeIcon)
+
+	local rewardTitle = text(window, "RewardHeading", "POSSIBLE REWARDS", UDim2.fromOffset(209, 21), UDim2.fromOffset(29, 74), 18, white, false)
+	rewardTitle.Font = Enum.Font.LuckiestGuy
+	rewardTitle.ZIndex = 4
+	local tier = text(window, "Tier", "", UDim2.fromOffset(125, 21), UDim2.fromOffset(219, 74), 18, Color3.fromRGB(158, 217, 255), false)
+	tier.Font = Enum.Font.LuckiestGuy
+	tier.TextXAlignment = Enum.TextXAlignment.Center
+	tier.ZIndex = 4
 
 	local rows = {}
-	for index = 1, 3 do
-		local row = make("Frame", window, "Reward" .. index, UDim2.fromOffset(318, 46), UDim2.fromOffset(16, 97 + (index - 1) * 52))
-		skin(row, panel, 10)
-		local accent = ({white, blue, gold})[index] or white
-		local name = text(row, "Reward", "", UDim2.fromOffset(213, 22), UDim2.fromOffset(12, 3), 16, accent, true)
+	local accents = {Color3.fromRGB(195, 233, 255), Color3.fromRGB(157, 246, 173), Color3.fromRGB(255, 217, 130)}
+	for index, accent in accents do
+		local row = make("Frame", window, "Reward" .. index, UDim2.fromOffset(358, 38), UDim2.fromOffset(16, 105 + (index - 1) * 44))
+		row.ZIndex = 3
+		skin(row, Color3.fromRGB(37, 47, 69), 2)
+		chestStuds(row, 90, 0.84)
+		local name = text(row, "Reward", "", UDim2.fromOffset(228, 38), UDim2.fromOffset(8, 0), 16, white, false)
 		name.TextScaled = true
+		name.TextXAlignment = Enum.TextXAlignment.Center
+		name.ZIndex = 5
 		local limit = Instance.new("UITextSizeConstraint")
 		limit.MaxTextSize = 16
 		limit.Parent = name
-		local detail = text(row, "Detail", "", UDim2.fromOffset(213, 15), UDim2.fromOffset(12, 26), 11, soft)
-		local odds = text(row, "Chance", "", UDim2.fromOffset(76, 46), UDim2.fromOffset(230, 0), 20, accent, true)
-		odds.TextXAlignment = Enum.TextXAlignment.Right
-		rows[index] = {name = name, detail = detail, odds = odds}
+		local odds = text(row, "Chance", "", UDim2.fromOffset(116, 38), UDim2.fromOffset(207, 0), 19, accent, false)
+		odds.Font = Enum.Font.LuckiestGuy
+		odds.TextXAlignment = Enum.TextXAlignment.Center
+		odds.ZIndex = 5
+		rows[index] = {name = name, odds = odds}
 	end
 
-	local status = text(window, "Status", "", UDim2.fromOffset(318, 34), UDim2.fromOffset(16, 291), 12, soft)
+	local status = text(window, "Status", "", UDim2.fromOffset(358, 23), UDim2.fromOffset(16, 240), 13, Color3.fromRGB(173, 187, 211), false)
 	status.TextWrapped = true
 	status.TextXAlignment = Enum.TextXAlignment.Center
-	local cost = text(window, "Cost", "", UDim2.fromOffset(318, 32), UDim2.fromOffset(16, 253), 18, gold, true)
-	cost.TextXAlignment = Enum.TextXAlignment.Center
-	cost.ZIndex = 2
-	skin(cost, panel, 9)
-	local unlock = button(window, "Unlock", "Unlock", UDim2.fromOffset(318, 44), UDim2.fromOffset(16, 327), lime, ink)
-	local discard = button(window, "Discard", "Discard", UDim2.fromOffset(318, 44), UDim2.fromOffset(16, 380), Color3.fromRGB(204, 77, 48), white)
-	return {badge = badge, count = count, overlay = overlay, close = close, status = status, unlock = unlock, discard = discard, title = title, header = header, rows = rows, cost = cost}
+	status.ZIndex = 4
+	local unlock = make("TextButton", window, "Unlock", UDim2.fromOffset(242, 46), UDim2.fromOffset(137, 292))
+	unlock.AnchorPoint = Vector2.new(0.5, 0.5)
+	unlock.ZIndex = 3
+	unlock.Text = ""
+	skin(unlock, Color3.fromRGB(184, 243, 109), 2, Color3.fromRGB(17, 27, 28))
+	chestStuds(unlock, 90, 0.72)
+	local unlockLabel = text(unlock, "Caption", "", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), 22, Color3.fromRGB(20, 37, 20), false)
+	unlockLabel.Font = Enum.Font.LuckiestGuy
+	unlockLabel.TextXAlignment = Enum.TextXAlignment.Center
+	unlockLabel.ZIndex = 5
+	MenuMotion.button(overlay, unlock)
+
+	local discard = make("TextButton", window, "Discard", UDim2.fromOffset(108, 46), UDim2.fromOffset(320, 292))
+	discard.AnchorPoint = Vector2.new(0.5, 0.5)
+	discard.ZIndex = 3
+	discard.Text = ""
+	skin(discard, Color3.fromRGB(48, 40, 58), 2, Color3.fromRGB(84, 66, 85))
+	chestStuds(discard, 90, 0.82)
+	local discardLabel = text(discard, "Caption", "DISCARD", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), 17, Color3.fromRGB(255, 208, 202), false)
+	discardLabel.Font = Enum.Font.LuckiestGuy
+	discardLabel.TextXAlignment = Enum.TextXAlignment.Center
+	discardLabel.ZIndex = 5
+	MenuMotion.button(overlay, discard)
+
+	return {badge = badge, count = count, overlay = overlay, close = close, status = status, unlock = unlock, unlockLabel = unlockLabel, discard = discard, tier = tier, rows = rows}
 end
+
 
 local function recyclePanel(root, leftRail)
 	local amber = Color3.fromRGB(235, 143, 66)
@@ -205,7 +282,7 @@ local function recyclePanel(root, leftRail)
 	return {open = open, overlay = overlay, close = close, list = list, selected = selected, confirm = confirm, rows = {}, selection = nil, lastData = nil}
 end
 
-function Hud.create(chestConfig)
+function Hud.create()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "MergeHUD"
 	gui.ResetOnSpawn = false
@@ -334,25 +411,7 @@ function Hud.create(chestConfig)
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRebirth)
 	fitRebirth()
-	local rebirthWindow = make("Frame", root, "RebirthWindow", UDim2.fromOffset(850, 500), UDim2.fromScale(0.5, 0.5))
-	rebirthWindow.AnchorPoint = Vector2.new(0.5, 0.5)
-	skin(rebirthWindow, night, 16, outline)
-	rebirthWindow.Visible = false
-	MenuWindows.register(rebirthWindow)
-	local windowScale = Instance.new("UIScale")
-	windowScale.Parent = rebirthWindow
-	local function fitRebirthWindow()
-		local viewport = root.AbsoluteSize
-		windowScale.Scale = math.clamp(math.min(viewport.X * 0.8 / 850, viewport.Y * 0.65 / 500), 0.1, 0.75)
-	end
-	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRebirthWindow)
-	fitRebirthWindow()
-	text(rebirthWindow, "Title", "REBIRTH", UDim2.new(1, -70, 0, 50), UDim2.fromOffset(15, 10), 24, white, true)
-	text(rebirthWindow, "Info", "Rebirth is coming soon!", UDim2.new(1, -30, 0, 80), UDim2.fromOffset(15, 65), 18, white, true)
-	local closeRebirth = button(rebirthWindow, "Close", "×", UDim2.fromOffset(38, 38), UDim2.new(1, -48, 0, 10), Color3.fromRGB(224, 64, 70), white)
-	Icons.close(closeRebirth)
-	closeRebirth.Activated:Connect(function() rebirthWindow.Visible = false end)
-	rebirth.Activated:Connect(function() rebirthWindow.Visible = not rebirthWindow.Visible end)
+	Rebirth.create(root, rebirth, wallet)
 
 	local footer = make("Frame", root, "Purchase", UDim2.fromOffset(280, 88), UDim2.new(0.5, 0, 1, -14))
 	MenuWindows.setPurchase(footer)
@@ -391,7 +450,7 @@ function Hud.create(chestConfig)
 	return {
 		gui = gui, cash = cash, shards = shards, hint = hint, buy = buy, premium = premium, cashPlus = cashPlus,
 		shopToggle = shopToggle, backpackToggle = backpack,
-		flare = flare, quantityToggle = quantityToggle, chest = chestPanel(root, leftRail, chestConfig),
+		flare = flare, quantityToggle = quantityToggle, chest = chestPanel(root, leftRail),
 		recycle = recyclePanel(root, leftRail),
 	}
 end
@@ -440,14 +499,13 @@ function Hud.selectRecycle(recycle, option)
 	end
 end
 
-function Hud.setChest(chest, config)
-	chest.title.Text = config.name
-	chest.header.BackgroundColor3 = config.color
-	chest.cost.Text = "Unlock cost  $" .. Currency.format(config.price)
+--[[ Displays the current box's tier, price, and reward odds. ]]
+function Hud.setChest(chest, config, tier)
+	chest.tier.Text = "TIER " .. tier
+	chest.unlockLabel.Text = "UNLOCK  ·  $" .. Currency.format(config.price)
 	for index, reward in config.rewards do
 		local row = chest.rows[index]
 		row.name.Text = reward.label
-		row.detail.Text = reward.detail
 		row.odds.Text = reward.weight .. "%"
 	end
 end

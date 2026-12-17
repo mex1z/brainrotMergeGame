@@ -291,6 +291,30 @@ function Map.load(world, capacity, maxTier)
 		for _, button in plot.stepButtons do
 			button:SetAttribute("StepBaseColor", button.Color)
 		end
+		local decoration = model:FindFirstChild("PlotDecoration") or Instance.new("Folder")
+		decoration.Name = "PlotDecoration"
+		decoration.Parent = model
+		for _, pad in plot.pads do
+			pad.Material = Enum.Material.SmoothPlastic
+			pad.Color = Color3.fromRGB(226, 168, 155)
+			local trim = Map.part(decoration, "PadTrim", Vector3.new(pad.Size.X + 0.35, 0.14, pad.Size.Z + 0.35), pad.CFrame * CFrame.new(0, -pad.Size.Y / 2 - 0.04, 0), Color3.fromRGB(91, 59, 68))
+			trim.Material = Enum.Material.SmoothPlastic
+			trim.CanCollide = false
+			trim.CanTouch = false
+			trim.CanQuery = false
+		end
+		for _, pad in plot.exclusivePads do
+			pad.Material = Enum.Material.SmoothPlastic
+			pad.Color = Color3.fromRGB(255, 208, 74)
+		end
+		for _, belt in plot.sides do
+			belt.Material = Enum.Material.Metal
+			belt.Color = Color3.fromRGB(75, 86, 102)
+		end
+		for _, belt in plot.centers do
+			belt.Material = Enum.Material.Metal
+			belt.Color = Color3.fromRGB(75, 86, 102)
+		end
 		local spawn = model:FindFirstChild("PlotSpawn") or Instance.new("SpawnLocation")
 		spawn.Name = "PlotSpawn"
 		spawn.Size = Vector3.new(4, 0.2, 4)

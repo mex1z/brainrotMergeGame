@@ -63,12 +63,26 @@ for tier = 1, 5 do
 	}
 end
 
+Board.maxRebirths = 100
+local rebirthCosts = { 100_000_000, 200_000_000, 400_000_000, 800_000_000 }
+
+--[[ Returns the shard cost of a rebirth, if that rebirth is available. ]]
+function Board.rebirthCost(level)
+	if level < 1 or level > Board.maxRebirths then return nil end
+	return rebirthCosts[math.min(level, #rebirthCosts)]
+end
+
 function Board.new()
 	return { cash = 0, shards = 0, queued = 0, ready = 0, sellRate = 1, slots = { 1 }, buyTier = 1, chests = {}, discovered = {["1"] = true}, indexClaimed = {} }
 end
 
 function Board.discover(state, tier)
 	if state.discovered then state.discovered[tostring(tier)] = true end
+end
+
+--[[ Returns the shard reward for discovering a form. ]]
+function Board.discoveryReward(form)
+	return math.ceil(form.shards * 100 / Board.dropInterval)
 end
 
 function Board.sortSlots(state, changed, generated)
