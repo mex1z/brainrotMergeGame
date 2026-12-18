@@ -24,6 +24,17 @@ local tierColors = {
 	Color3.fromRGB(194, 117, 245), Color3.fromRGB(255, 178, 72),
 	Color3.fromRGB(255, 102, 138),
 }
+local flyingForms = {
+	["Bombombini Gusini"] = true,
+	["Bombardini Tortinii"] = true,
+	["Bombardiro Crocodilo"] = true,
+	["Dragon Cannelloni"] = true,
+}
+local groundedClearances = {
+	["Ballerina Cappuccina"] = 0.36,
+	["Ballerino Lololo"] = 0.36,
+	["Orangutini Ananassini"] = 0.54,
+}
 local plots = Map.load(workspace, Board.capacity, #Board.tiers)
 for _, plot in plots do
 	Map.updateBuyTier(plot, Board.tiers[1], Board.tiers[2])
@@ -32,13 +43,14 @@ end
 local remotes = ReplicatedStorage.Shared.Remotes
 local dropVisuals = remotes.DropVisuals
 local action = remotes.BoardAction
+local releaseOpening = remotes.ReleaseOpening
 local dropSources = {}
 
-local function addNameplate(unit, pad, extent, form)
+local function addNameplate(unit, pad, height, form)
 	local badge = Instance.new("BillboardGui")
 	badge.Name = "BrainrotNameplate"
 	badge.Adornee = pad
-	badge.StudsOffsetWorldSpace = Vector3.new(0, pad.Size.Y / 2 + extent.Y + 1.6, 0)
+	badge.StudsOffsetWorldSpace = pad.CFrame.UpVector * height + Vector3.new(0, 1.6, 0)
 	badge.Size = UDim2.fromScale(4.85, 2.55)
 	badge.MaxDistance = 52
 	badge.Parent = unit
@@ -84,6 +96,7 @@ local function slotForm(session, index)
 	return nil
 end
 
+--[[ Displays the equipped brainrot at its intended height above the pad. ]]
 local function renderSlot(session, index)
 	local pad = session.plot.pads[index] or session.plot.exclusivePads[index - Board.capacity]
 	local old = pad:FindFirstChild("Character")
@@ -94,21 +107,37 @@ local function renderSlot(session, index)
 	local unit = (if tier then templates else releaseModels)[form.name]:Clone()
 	unit.Name = "Character"
 	unit:SetAttribute("BrainrotTier", tier)
+	local _, size = unit:GetBoundingBox()
+	local maxSize = if tier == 1 then 5.2 else 5.8
+	unit:ScaleTo(unit:GetScale() * math.min(maxSize / math.max(size.X, size.Y, size.Z), (pad.Size.X - 0.25) / math.max(size.X, size.Z)))
+	unit:PivotTo(pad.CFrame * CFrame.Angles(0, math.pi, 0))
+	local lowest, highest = math.huge, -math.huge
+	local up = pad.CFrame.UpVector
 	for _, item in unit:GetDescendants() do
 		if item:IsA("BasePart") then
 			item.Anchored = true
 			item.CanCollide = false
 			item.CanTouch = false
+			local frame = item.CFrame
+			local height = (frame.Position - pad.Position):Dot(up)
+			local halfHeight = (
+				math.abs(frame.RightVector:Dot(up)) * item.Size.X
+				+ math.abs(frame.UpVector:Dot(up)) * item.Size.Y
+				+ math.abs(frame.LookVector:Dot(up)) * item.Size.Z
+			) / 2
+			lowest = math.min(lowest, height - halfHeight)
+			highest = math.max(highest, height + halfHeight)
 		end
 	end
-	local _, size = unit:GetBoundingBox()
-	local maxSize = if tier == 1 then 5.2 else 5.8
-	unit:ScaleTo(unit:GetScale() * math.min(maxSize / math.max(size.X, size.Y, size.Z), (pad.Size.X - 0.25) / math.max(size.X, size.Z)))
-	unit:PivotTo(pad.CFrame * CFrame.Angles(0, math.pi, 0))
-	local bounds, extent = unit:GetBoundingBox()
-	local center = pad.Position + Vector3.new(0, (pad.Size.Y + extent.Y) / 2, 0)
-	unit:PivotTo(unit:GetPivot() + (center - bounds.Position))
-	addNameplate(unit, pad, extent, form)
+	local bounds = unit:GetBoundingBox()
+	local centerPart = if form.name == "Money Money Puggy" then unit:FindFirstChild("FakeRootPart") else nil
+	local centerPosition = if centerPart and centerPart:IsA("BasePart") then centerPart.Position else bounds.Position
+	local center = pad.CFrame:PointToObjectSpace(centerPosition)
+	local clearance = if flyingForms[form.name] then 1.5 else (groundedClearances[form.name] or 0.14)
+	local lift = pad.Size.Y / 2 + clearance - lowest
+	local offset = pad.CFrame:VectorToWorldSpace(Vector3.new(-center.X, lift, -center.Z))
+	unit:PivotTo(unit:GetPivot() + offset)
+	addNameplate(unit, pad, highest + lift, form)
 	unit.Parent = pad
 	session.nextDrop[index] = os.clock() + dropRandom:NextNumber(4.5, 5.5)
 end
@@ -276,10 +305,13 @@ MarketplaceService.ProcessReceipt = function(receipt)
 		receipts = {}
 		profile.Data.processedReceipts = receipts
 	end
+	local cashGranted = false
 	if not receipts[receipt.PurchaseId] then
+		local result = true
 		if rolls then
 			local inventory = profile.Data.releaseOwned or {}
 			profile.Data.releaseOwned = inventory
+			local rewards = table.create(rolls)
 			for _ = 1, rolls do
 				local roll = dropRandom:NextInteger(1, 10000)
 				for index, reward in ReleaseBox.rewards do
@@ -287,10 +319,12 @@ MarketplaceService.ProcessReceipt = function(receipt)
 					if roll <= 0 then
 						local key = tostring(index)
 						inventory[key] = (inventory[key] or 0) + 1
+						table.insert(rewards, index)
 						break
 					end
 				end
 			end
+			result = rewards
 			refreshBackpack(player, session)
 		else
 			local production = shardProduction(player, session.board)
@@ -298,14 +332,21 @@ MarketplaceService.ProcessReceipt = function(receipt)
 			local premium = if player.MembershipType == Enum.MembershipType.Premium then 1.2 else 1
 			local reward = math.floor(math.min(production, session.board.sellRate) * Board.shardPrice * multiplier * premium * seconds)
 			session.board.cash = math.min(1e100, session.board.cash + reward)
+			cashGranted = reward > 0
 			refreshSale(player, session)
 		end
-		receipts[receipt.PurchaseId] = true
+		receipts[receipt.PurchaseId] = result
 	end
 	profile:Save()
 	while profile:IsActive() and sessions[player] == session and os.clock() < deadline do
 		local saved = profile.LastSavedData.processedReceipts
-		if saved and saved[receipt.PurchaseId] then
+		local result = saved and saved[receipt.PurchaseId]
+		if result then
+			if rolls and type(result) == "table" and player.Parent == Players then
+				releaseOpening:FireClient(player, receipt.PurchaseId, result)
+			elseif cashGranted and player.Parent == Players then
+				action:FireClient(player, nil, false, nil, "Claim")
+			end
 			pendingReceipts[receipt.PurchaseId] = nil
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end
@@ -417,9 +458,11 @@ end
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
 	local session = sessions[player]
 	if not session or not purchased then return end
-	if passId == Passes.autoClaim.id and passId > 0 then session.autoClaim = true end
+	local upgraded = passId == Passes.autoClaim.id and passId > 0
+	if upgraded then session.autoClaim = true end
 	for key, id in ShopProducts.passes do
 		if passId == id then
+			upgraded = true
 			session[key] = true
 			player:SetAttribute("Pass_" .. key, true)
 			local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -428,9 +471,13 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passI
 		end
 	end
 	for index, pass in Passes.multipliers do
-		if pass.id == passId and passId > 0 then session.multiplierLevel = math.max(session.multiplierLevel, index) end
+		if pass.id == passId and passId > 0 then
+			upgraded = true
+			session.multiplierLevel = math.max(session.multiplierLevel, index)
+		end
 	end
 	updatePassLabels(session)
+	if upgraded then action:FireClient(player, nil, false, nil, "Upgrade") end
 end)
 
 local adminUserId = 2470464591
@@ -492,14 +539,14 @@ local function join(player)
 		local board = session.board
 		local cost = Board.upgradeCost(board)
 		if board.cash < cost then
-			action:FireClient(player, "Need $" .. Currency.format(cost - board.cash) .. " more for Sell Speed", false)
+			action:FireClient(player, "Need $" .. Currency.format(cost - board.cash) .. " more for Sell Speed", false, nil, "Error")
 			return
 		end
 		board.cash -= cost
 		board.sellRate += Board.upgradeGain(board)
 		prompt.ActionText = "+" .. Currency.format(Board.upgradeGain(board)) .. " shard/s   $" .. Currency.format(Board.upgradeCost(board))
 		refreshSale(player, session)
-		action:FireClient(player, "Sell speed upgraded!", false)
+		action:FireClient(player, "Sell speed upgraded!", false, nil, "Upgrade")
 	end)
 	refreshSale(player,session)
 	for index = 1, Board.capacity do renderSlot(session, index) end
@@ -569,7 +616,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 			updatePassLabels(session)
 			refreshSale(player, session)
 			refreshBuyQuotes(player, board)
-			action:FireClient(player, "Rebirth unlocked! " .. rebirthMultiplier(board) .. "x cash from shard sales.", false)
+			action:FireClient(player, "Rebirth unlocked! " .. rebirthMultiplier(board) .. "x cash from shard sales.", false, nil, "Upgrade")
 		end
 		return
 	end
@@ -580,7 +627,13 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 		session.lastReleaseAction = now
 		if command == "PurchaseRelease" then
 			if session.releaseAllowed and (quantity == 1 or quantity == 10) then
-				MarketplaceService:PromptProductPurchase(player, if quantity == 1 then ReleaseBox.productId else ReleaseBox.bundleProductId)
+				local productId = if quantity == 1 then ReleaseBox.productId else ReleaseBox.bundleProductId
+				releaseOpening:FireClient(player, "PromptStarted", productId)
+				local ok, reason = pcall(MarketplaceService.PromptProductPurchase, MarketplaceService, player, productId)
+				if not ok and player.Parent == Players then
+					releaseOpening:FireClient(player, "PromptFailed", productId)
+					warn("Release pack purchase prompt: " .. tostring(reason))
+				end
 			end
 			return
 		end
@@ -607,6 +660,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 		renderSlot(session, Board.capacity + slot)
 		refreshBackpack(player, session)
 		player:SetAttribute("ShardProduction", shardProduction(player, session.board))
+		action:FireClient(player, nil, false, nil, if command == "EquipRelease" then "Buy" else "Sell")
 		return
 	end
 	if command == "AdminSetCash" then
@@ -666,14 +720,14 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 		local changed, refund, label = Board.recycle(session.board, quantity, quotedPrice)
 		if not changed then
 			refreshRecycle(player, session)
-			action:FireClient(player, refund, false, "RecycleStatus")
+			action:FireClient(player, refund, false, "RecycleStatus", "Error")
 			return
 		end
 		for index in changed do renderSlot(session, index) end
 		Map.updateMerge(session.plot, session.board.slots, #Board.tiers)
 		refreshBuyQuotes(player, session.board)
 		refreshSale(player, session)
-		action:FireClient(player, "Recycled " .. label .. " for $" .. Currency.format(refund), false, "RecycleStatus")
+		action:FireClient(player, "Recycled " .. label .. " for $" .. Currency.format(refund), false, "RecycleStatus", "Sell")
 		return
 	end
 	if command == "OpenChest" or command == "DiscardChest" then
@@ -685,12 +739,12 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 			table.remove(board.chests, 1)
 			session.chestRevision += 1
 			player:SetAttribute("ChestQueue", tostring(session.chestRevision) .. ":" .. table.concat(board.chests, ","))
-			action:FireClient(player, "Belt Chest discarded", false)
+			action:FireClient(player, "Belt Chest discarded", false, nil, "Sell")
 			return
 		end
 		local reward, changed, errorMessage = Board.openChest(board, dropRandom:NextInteger(1, 100))
 		if not reward then
-			action:FireClient(player, errorMessage, false, "ChestStatus")
+			action:FireClient(player, errorMessage, false, "ChestStatus", "Error")
 			return
 		end
 		if changed then
@@ -703,7 +757,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 		refreshRecycle(player, session)
 		session.chestRevision += 1
 		player:SetAttribute("ChestQueue", tostring(session.chestRevision) .. ":" .. table.concat(board.chests, ","))
-		action:FireClient(player, "Chest reward: " .. reward.label, true, "ChestReward")
+		action:FireClient(player, "Chest reward: " .. reward.label, true, "ChestReward", "Chest")
 		return
 	end
 	if command ~= "Buy" or os.clock() - session.lastBuy < 0.15 then return end
@@ -717,7 +771,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 		refreshBuyQuotes(player, session.board)
 		refreshRecycle(player, session)
 	end
-	action:FireClient(player, message, merged)
+	action:FireClient(player, message, merged, nil, if not changed then "Error" elseif merged then "Merge" else "Buy")
 end)
 
 local function isOnButton(position, button)
@@ -786,18 +840,22 @@ local function updateInteractions(player, session, position)
 		local message = if count == 1 then "Merged 1 group!"
 			elseif count > 1 then "Merged " .. count .. " groups!"
 			else "You need 3 matching units to merge"
-		action:FireClient(player, message, count > 0)
+		action:FireClient(player, message, count > 0, nil, if count > 0 then "Merge" else "Error")
 	end
 	session.onMerge = onMerge
 	local sell = position and isOnButton(position,session.plot.sell)
 	local claim = position and isOnButton(position,session.plot.claim)
 	if sell and not session.onSell then
+		local deposited = session.board.shards > 0
 		Board.deposit(session.board)
 		refreshSale(player,session)
+		if deposited then action:FireClient(player, nil, false, nil, "Sell") end
 	elseif claim and os.clock() >= session.nextClaimAt then
 		animateButtonStep(session.plot.claim)
+		local paid = session.board.ready > 0
 		Board.claim(session.board)
 		refreshSale(player,session)
+		if paid then action:FireClient(player, nil, false, nil, "Claim") end
 		session.nextClaimAt = os.clock() + 1
 	end
 	session.onSell = sell
@@ -813,7 +871,7 @@ local function updateInteractions(player, session, position)
 			refreshRecycle(player, session)
 			Map.updateBuyTier(session.plot, Board.tiers[board.buyTier], Board.tiers[board.buyTier + 1])
 		end
-		action:FireClient(player, message, false)
+		action:FireClient(player, message, false, nil, if upgraded then "Upgrade" else "Error")
 	end
 	session.onBuyTier = onBuyTier
 
@@ -881,6 +939,7 @@ while true do
 			for _, tier in chests do table.insert(board.chests, tier) end
 			session.chestRevision += 1
 			player:SetAttribute("ChestQueue", tostring(session.chestRevision) .. ":" .. table.concat(board.chests, ","))
+			action:FireClient(player, nil, false, nil, "Chest")
 		end
 		if #pickups > 0 then dropVisuals:FireClient(player, "Pickup", pickups) end
 		if collected > 0 then

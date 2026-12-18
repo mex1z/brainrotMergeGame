@@ -6,8 +6,14 @@ local shared = ReplicatedStorage:WaitForChild("Shared")
 local Board = require(shared:WaitForChild("Modules"):WaitForChild("Board"))
 local Currency = require(shared.Modules:WaitForChild("Currency"))
 local Notification = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Notification"))
+local CinematicLease = require(script.Parent.Parent.UI:WaitForChild("CinematicLease"))
+local GameSfx = require(script.Parent.Parent.UI:WaitForChild("GameSfx"))
 local reveal = shared:WaitForChild("Remotes"):WaitForChild("DiscoveryReveal")
 local templates = ReplicatedStorage:WaitForChild("CharacterTemplates")
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local playerModule = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"))
+local controls = playerModule:GetControls()
 local colors = {
 	Color3.fromRGB(126, 238, 120), Color3.fromRGB(100, 206, 255),
 	Color3.fromRGB(201, 137, 255), Color3.fromRGB(255, 194, 82),
@@ -33,13 +39,17 @@ local function text(parent, value, position, size, color)
 end
 
 local function showNext()
-	if showing then return end
+	if showing or CinematicLease.isBusy() then return end
 	if #queue == 0 then
 		while #notificationQueue > 0 do
-			Notification.show(Players.LocalPlayer:WaitForChild("PlayerGui"), table.remove(notificationQueue, 1), 3)
+			Notification.show(playerGui, table.remove(notificationQueue, 1), 3)
 		end
 		return
 	end
+	local camera = workspace.CurrentCamera
+	if not camera then return end
+	local lease = CinematicLease.acquire()
+	if not lease then return end
 	showing = true
 	local discovery = table.remove(queue, 1)
 	local index = discovery.tier
@@ -48,7 +58,6 @@ local function showNext()
 	gui.Name = "DiscoveryReveal"
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 100
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local hiddenGuis = {}
 	for _, name in {"MergeHUD", "BrainrotIndex", "CashAdmin"} do
 		local existing = playerGui:FindFirstChild(name)
@@ -58,6 +67,7 @@ local function showNext()
 		end
 	end
 	gui.Parent = playerGui
+	GameSfx.play("Discovery")
 	local shade = Instance.new("TextButton")
 	shade.Name = "Continue"
 	shade.Size = UDim2.fromScale(1, 1)
@@ -82,10 +92,6 @@ local function showNext()
 	fit()
 	text(center, "NEW DISCOVERY!", UDim2.fromOffset(50, 5), UDim2.fromOffset(500, 46), Color3.new(1, 1, 1))
 	text(center, "TIER " .. form.tier .. "  " .. string.rep(utf8.char(0x2605), form.stars), UDim2.fromOffset(50, 53), UDim2.fromOffset(500, 48), colors[form.tier])
-	local player = Players.LocalPlayer
-	local camera = workspace.CurrentCamera
-	local playerModule = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"))
-	local controls = playerModule:GetControls()
 	controls:Disable()
 	local originalType = camera.CameraType
 	local originalSubject = camera.CameraSubject
@@ -195,9 +201,15 @@ local function showNext()
 		camera.CFrame = originalCFrame:Lerp(destination, blend)
 		camera.FieldOfView = originalFieldOfView + (48 - originalFieldOfView) * blend
 	end)
-	shade.Activated:Connect(function()
+	local closed = false
+	local interrupted = {}
+	local function finish()
+		if closed then return end
+		closed = true
+		GameSfx.stop("Discovery")
 		connection:Disconnect()
 		billboardConnection:Disconnect()
+		for _, signal in interrupted do signal:Disconnect() end
 		auraAnchor:Destroy()
 		for billboard, enabled in hiddenBillboards do
 			if billboard.Parent then billboard.Enabled = enabled end
@@ -218,8 +230,12 @@ local function showNext()
 			camera.CameraType = originalType
 		end
 		showing = false
-		showNext()
-	end)
+		CinematicLease.release(lease)
+	end
+	shade.Activated:Connect(finish)
+	table.insert(interrupted, player.CharacterRemoving:Connect(finish))
+	table.insert(interrupted, workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(finish))
+	table.insert(interrupted, gui.Destroying:Connect(finish))
 end
 
 local function makeNotification(payload)
@@ -242,3 +258,6 @@ reveal.OnClientEvent:Connect(function(discoveries, notification)
 	if segments then table.insert(notificationQueue, segments) end
 	showNext()
 end)
+
+local available = CinematicLease.released:Connect(function() task.defer(showNext) end)
+script.Destroying:Once(function() available:Disconnect() end)

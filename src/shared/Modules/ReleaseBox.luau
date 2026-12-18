@@ -2,8 +2,8 @@
 
 local ReleaseBox = {}
 
-ReleaseBox.price = 159
-ReleaseBox.bundlePrice = 1099
+ReleaseBox.price = 59
+ReleaseBox.bundlePrice = 499
 ReleaseBox.productId = 3737728875
 ReleaseBox.bundleProductId = 3738043718
 ReleaseBox.padCount = 4

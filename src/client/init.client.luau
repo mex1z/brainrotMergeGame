@@ -13,13 +13,17 @@ local player = Players.LocalPlayer
 local Board = require(modules:WaitForChild("Board"))
 local Currency = require(modules:WaitForChild("Currency"))
 local Hud = require(uiModules:WaitForChild("Hud"))
+local GameSfx = require(uiModules:WaitForChild("GameSfx"))
 local BuyControl = require(uiModules:WaitForChild("BuyControl"))
 local Index = require(uiModules:WaitForChild("Index"))
+local PackOpening = require(uiModules:WaitForChild("PackOpening"))
 local Shop = require(uiModules:WaitForChild("Shop"))
 Index.create()
 local action = shared:WaitForChild("Remotes"):WaitForChild("BoardAction")
 local ui = Hud.create()
 ui.gui.Parent = player:WaitForChild("PlayerGui")
+GameSfx.watchHud(ui.gui.Parent)
+PackOpening.create(ui.gui.Parent)
 task.spawn(Shop.create, ui.gui, ui.shopToggle, ui.backpackToggle, ui.cashPlus)
 ui.premium.Visible = player.MembershipType ~= Enum.MembershipType.Premium
 player:GetPropertyChangedSignal("MembershipType"):Connect(function()
@@ -160,7 +164,8 @@ ui.purchase.buy.Activated:Connect(function()
 end)
 
 local messageId = 0
-action.OnClientEvent:Connect(function(message, merged, event)
+action.OnClientEvent:Connect(function(message, merged, event, cue)
+	if cue then GameSfx.play(cue) end
 	if event == "ChestStatus" then
 		chestNotice = message
 		refresh()

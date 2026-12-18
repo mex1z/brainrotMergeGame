@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Currency = require(shared:WaitForChild("Modules"):WaitForChild("Currency"))
+local GameSfx = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("GameSfx"))
 local remote = shared:WaitForChild("Remotes"):WaitForChild("DropVisuals")
 local shardImage = "rbxassetid://118627350710926"
 local playbackDelay = 0.28
@@ -206,17 +207,30 @@ local function queueDropPoses(sources, sampledAt)
 	for _, model in sources do
 		local pad = model.Parent
 		if not pad or not pad:IsA("BasePart") then continue end
-		if (pad.Position - cameraPosition).Magnitude > dropAnimationDistance then continue end
+		local distance = (pad.Position - cameraPosition).Magnitude
+		if distance > dropAnimationDistance then continue end
 		local pose = poses[model]
 		if not pose then
 			local rest = model:GetPivot()
 			local foot = pad.CFrame * CFrame.new(0, pad.Size.Y * 0.5, 0)
+			local bounds, size = model:GetBoundingBox()
+			local boundsOffset = foot:ToObjectSpace(bounds)
 			local side = if math.floor(pad.Position.X + pad.Position.Z) % 2 == 0 then 1 else -1
-			pose = { pad = pad, rest = rest, foot = foot, offset = foot:ToObjectSpace(rest), side = side }
+			pose = {
+				pad = pad, rest = rest, foot = foot, offset = foot:ToObjectSpace(rest), side = side,
+				boundsOffset = boundsOffset, halfSize = size / 2,
+			}
 			poses[model] = pose
 		end
 		pose.startedAt = sampledAt - dropWindup
+		pose.soundPending = distance < 30
 	end
+end
+
+--[[ Finds the bottom of the model's bounds relative to the pad. ]]
+local function bottomOfBounds(frame, halfSize)
+	return frame.Y - math.abs(frame.RightVector.Y) * halfSize.X
+		- math.abs(frame.UpVector.Y) * halfSize.Y - math.abs(frame.LookVector.Y) * halfSize.Z
 end
 
 --[[
@@ -238,7 +252,11 @@ local function renderDropPose(model, pose, elapsed)
 		local ease = (1 - t) ^ 2
 		height, pitch, roll = 0.08 * ease, 0.07 * ease, 0.06 * ease
 	end
-	model:PivotTo(pose.foot * CFrame.new(0, height, 0) * CFrame.Angles(pitch, 0, roll * pose.side) * pose.offset)
+	local tilt = CFrame.Angles(pitch, 0, roll * pose.side)
+	local restBottom = bottomOfBounds(pose.boundsOffset, pose.halfSize)
+	local tiltedBottom = bottomOfBounds(tilt * pose.boundsOffset, pose.halfSize)
+	local correction = math.max(0, restBottom - tiltedBottom)
+	model:PivotTo(pose.foot * CFrame.new(0, height + correction, 0) * tilt * pose.offset)
 end
 
 -- // INITIALIZATION // --
@@ -252,6 +270,7 @@ local snapshotConnection = remote.OnClientEvent:Connect(function(kind, data, sam
 		receiveSnapshot(data, sampledAt)
 		if sources then queueDropPoses(sources, sampledAt) end
 	elseif kind == "Pickup" then
+		if #data > 0 then GameSfx.play("Pickup") end
 		for _, pickup in data do showPickup(pickup) end
 	end
 end)
@@ -274,6 +293,10 @@ local renderConnection = RunService.PreRender:Connect(function()
 			model:PivotTo(pose.rest)
 			poses[model] = nil
 		elseif elapsed >= 0 then
+			if pose.soundPending and elapsed >= dropWindup then
+				pose.soundPending = false
+				GameSfx.play("Drop")
+			end
 			renderDropPose(model, pose, elapsed)
 		end
 	end

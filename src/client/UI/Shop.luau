@@ -452,7 +452,7 @@ function Shop.create(gui, toggle, backpackToggle, cashPlus)
 	local eligibility = label(card, "RELEASE PACKS UNAVAILABLE", UDim2.fromOffset(169, 116), UDim2.new(1, -179, 0, 72), Color3.new(1, 1, 1), 16)
 	eligibility.ZIndex = 35
 	outlinedDisplay(eligibility)
-	local bundleQuantity = label(card, "10× · 30% OFF", UDim2.fromOffset(106, 22), UDim2.new(1, -109, 0, 127), Color3.fromRGB(255, 108, 93), 15)
+	local bundleQuantity = label(card, "10× · 15% OFF", UDim2.fromOffset(106, 22), UDim2.new(1, -109, 0, 127), Color3.fromRGB(255, 108, 93), 15)
 	bundleQuantity.ZIndex = 36
 	bundleQuantity.Rotation = 10
 	outlinedDisplay(bundleQuantity)
@@ -551,10 +551,10 @@ function Shop.create(gui, toggle, backpackToggle, cashPlus)
 	local cashSection = section("CASH", cashSectionTop, Color3.fromRGB(39, 111, 36), 365)
 	local cashLabels = {}
 	local cashOffers = {
-		{"1 HOUR", 3600, "rbxassetid://127864161306711", 49, 3738046124},
-		{"6 HOURS", 21600, "rbxassetid://80904702438843", 159, 3738046197},
-		{"24 HOURS", 86400, "rbxassetid://98010143417484", 359, 3738046283},
-		{"1 WEEK", 604800, "rbxassetid://75938244642226", 759, 3738046365},
+		{"1 HOUR", 3600, "rbxassetid://127864161306711", 19, 3738046124},
+		{"6 HOURS", 21600, "rbxassetid://80904702438843", 39, 3738046197},
+		{"24 HOURS", 86400, "rbxassetid://98010143417484", 99, 3738046283},
+		{"1 WEEK", 604800, "rbxassetid://75938244642226", 399, 3738046365},
 	}
 	for index, entry in cashOffers do
 		cashLabels[index] = offer(cashSection, index, entry[3], entry[1], 4, Color3.fromRGB(81, 157, 46), 60, entry[4], entry[5])
