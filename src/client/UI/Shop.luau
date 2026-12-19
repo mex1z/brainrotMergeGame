@@ -204,7 +204,89 @@ local function buildBackpack(root, toggle, openShop)
 	grid.CellPadding = UDim2.fromOffset(12, 12)
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.Parent = cards
-	local function addCard(rarity, equippedSlot, count, order)
+	local selection
+	local revision
+	local confirmingSale = false
+	local cardOutlines = {}
+	local cardOptions = {}
+	local footerTop = 5
+	local favorite, favoriteText, favoriteCurrency = pricePlate(panel, panel, "", UDim2.fromOffset(148, 51), UDim2.new(0, 12, 1, footerTop), Color3.new(1, 1, 1), 26)
+	favorite.Name = "Favorite"
+	favorite.ZIndex = 38
+	favoriteCurrency.Visible = false
+	local sell, sellText, sellCurrency = pricePlate(panel, panel, "", UDim2.fromOffset(148, 51), UDim2.new(0, 169, 1, footerTop), Color3.new(1, 1, 1), 26)
+	sell.Name = "Sell"
+	sell.ZIndex = 38
+	sellCurrency.Visible = false
+	sellText.Text = "SELL"
+	local pulseFavorite = MenuMotion.pulse(favoriteText)
+	local pulseSell = MenuMotion.pulse(sellText)
+	for _, style in {
+		{ button = favorite, color = Color3.fromRGB(255, 225, 54), stop = 0.73 },
+		{ button = sell, color = Color3.fromRGB(255, 49, 24), stop = 0.70 },
+	} do
+		local gradient = Instance.new("UIGradient")
+		gradient.Rotation = 90
+		gradient.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, style.color),
+			ColorSequenceKeypoint.new(style.stop, style.color),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 245)),
+		})
+		gradient.Parent = style.button
+	end
+	local payout = label(panel, "", UDim2.new(1, -342, 0, 51), UDim2.new(0, 329, 1, footerTop), Color3.new(1, 1, 1), 23)
+	payout.TextXAlignment = Enum.TextXAlignment.Left
+	payout.ZIndex = 38
+	outlinedDisplay(payout)
+
+	--[[ Shows the actions available for the selected brainrot. ]]
+	local function updateSelection()
+		for key, outline in cardOutlines do
+			outline.Enabled = selection ~= nil and selection.key == key
+		end
+		local hasSelection = selection ~= nil
+		local starred = hasSelection and selection.favorite
+		favorite.Interactable = hasSelection
+		favoriteText.Text = if starred then "UNFAVORITE" else "FAVORITE"
+		favoriteText.TextSize = if starred then 21 else 26
+		sell.Interactable = hasSelection and not starred
+		sellText.Text = if confirmingSale then "ARE YOU SURE?" else "SELL"
+		sellText.TextSize = if confirmingSale then 19 else 26
+		sellText.TextTransparency = if sell.Interactable then 0 else 0.42
+		payout.Text = if starred then "Unfavorite to sell"
+			elseif selection then "$" .. Currency.format(ReleaseBox.sellValue(selection.rarity))
+			else "Select a brainrot"
+	end
+
+	favorite.Activated:Connect(function()
+		if not selection then return end
+		confirmingSale = false
+		updateSelection()
+		pulseFavorite()
+		if not selection.favorite then list.CanvasPosition = Vector2.zero end
+		action:FireServer("FavoriteRelease", selection.rarity, revision, not selection.favorite)
+	end)
+	sell.Activated:Connect(function()
+		if not selection or selection.favorite then return end
+		if not confirmingSale then
+			confirmingSale = true
+			updateSelection()
+			pulseSell()
+			return
+		end
+		confirmingSale = false
+		updateSelection()
+		pulseSell()
+		action:FireServer("SellRelease", selection.rarity, revision, selection.slot or 0)
+	end)
+	panel:GetPropertyChangedSignal("Visible"):Connect(function()
+		if panel.Visible or not confirmingSale then return end
+		confirmingSale = false
+		updateSelection()
+	end)
+
+	local function addCard(option, order, newlyFavorited)
+		local rarity, equippedSlot, count = option.rarity, option.slot, option.count
 		local reward = ReleaseBox.rewards[rarity]
 		local card = Instance.new("Frame")
 		card.LayoutOrder = order
@@ -213,14 +295,48 @@ local function buildBackpack(root, toggle, openShop)
 		card.ZIndex = 33
 		card.Parent = cards
 		addBorder(card, 4)
+		local selectedBorder = Instance.new("UIStroke")
+		selectedBorder.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		selectedBorder.Color = Color3.fromRGB(255, 233, 122)
+		selectedBorder.Thickness = 4
+		selectedBorder.Enabled = false
+		selectedBorder.Parent = card
+		cardOutlines[option.key] = selectedBorder
+		cardOptions[option.key] = option
 		local gradient = Instance.new("UIGradient")
 		gradient.Color = ColorSequence.new(reward.color, Color3.new(1, 1, 1))
 		gradient.Rotation = 90
 		gradient.Parent = card
 		texture(card, studs, 82, 34)
-		local caption = label(card, reward.name .. (if count > 1 then " ×" .. count else ""), UDim2.new(1, -12, 0, 35), UDim2.fromOffset(6, 6), reward.color, 19)
+		local caption = label(card, reward.name, UDim2.new(1, if option.favorite then -46 else -12, 0, 35), UDim2.fromOffset(6, 6), reward.color, 19)
 		caption.ZIndex = 36
 		outlinedDisplay(caption)
+		if count > 1 then
+			local stackCount = label(card, "×" .. count, UDim2.fromOffset(80, 27), UDim2.new(1, -87, 0, 45), Color3.new(1, 1, 1), 20)
+			stackCount.Name = "StackCount"
+			stackCount.BackgroundColor3 = Color3.fromRGB(23, 30, 47)
+			stackCount.BackgroundTransparency = 0.1
+			stackCount.TextScaled = true
+			stackCount.ZIndex = 38
+			addBorder(stackCount, 2)
+			outlinedDisplay(stackCount)
+		end
+		if option.favorite then
+			local star = Instance.new("ImageLabel")
+			star.Name = "FavoriteStar"
+			star.AnchorPoint = Vector2.new(0.5, 0.5)
+			star.Position = UDim2.new(1, -26.5, 0, 27)
+			star.Size = UDim2.fromOffset(39, 40)
+			star.BackgroundTransparency = 1
+			star.Image = "rbxassetid://113510211960473"
+			star.ScaleType = Enum.ScaleType.Fit
+			star.ZIndex = 36
+			star.Parent = card
+			if option.rarity == newlyFavorited then
+				local pulseStar = MenuMotion.pulse(star)
+				pulseStar()
+			end
+		end
 		local modelFolder = ReplicatedStorage:FindFirstChild("ReleaseModels")
 		local template = modelFolder and modelFolder:FindFirstChild(reward.name)
 		if template and template:IsA("Model") then
@@ -252,6 +368,18 @@ local function buildBackpack(root, toggle, openShop)
 		local rate = label(card, Currency.format(reward.shards / Board.dropInterval) .. " SPS", UDim2.fromScale(1, 0.13), UDim2.fromScale(0, 0.64), Color3.new(1, 1, 1), 23)
 		rate.ZIndex = 36
 		outlinedDisplay(rate)
+		local selectCard = Instance.new("TextButton")
+		selectCard.Name = "SelectBrainrot"
+		selectCard.Size = UDim2.fromScale(1, 1)
+		selectCard.BackgroundTransparency = 1
+		selectCard.Text = ""
+		selectCard.ZIndex = 36
+		selectCard.Parent = card
+		selectCard.Activated:Connect(function()
+			confirmingSale = false
+			selection = option
+			updateSelection()
+		end)
 		local equip = Instance.new("TextButton")
 		equip.Size = UDim2.fromScale(0.62, 0.22)
 		equip.Position = UDim2.fromScale(0.19, 0.77)
@@ -272,6 +400,7 @@ local function buildBackpack(root, toggle, openShop)
 		end)
 	end
 	local function refresh()
+		confirmingSale = false
 		local encoded = player:GetAttribute("ExclusiveBackpack")
 		if type(encoded) ~= "string" then
 			empty.Text = "LOADING BACKPACK…"
@@ -280,36 +409,68 @@ local function buildBackpack(root, toggle, openShop)
 			return
 		end
 		local data = HttpService:JSONDecode(encoded)
+		revision = data.revision
+		local previousKey = selection and selection.key
+		table.clear(cardOutlines)
+		table.clear(cardOptions)
 		for _, child in cards:GetChildren() do
 			if child:IsA("Frame") then child:Destroy() end
 		end
 		local equippedCounts = {}
 		local equippedTotal = 0
-		local order = 0
+		local entries = {}
+		local favorites = data.favorites or {}
+		local newlyFavorited
+		if selection and not selection.favorite and favorites[tostring(selection.rarity)] then
+			newlyFavorited = selection.rarity
+		end
+		local function addEntry(rarity, slot, count)
+			local key = if slot then "slot" .. slot .. ":" .. rarity else "owned" .. rarity
+			table.insert(entries, {
+				key = key, rarity = rarity, slot = slot, count = count,
+				favorite = favorites[tostring(rarity)] == true, order = #entries + 1,
+			})
+		end
 		for slot = 1, data.capacity do
 			local rarity = data.equipped[tostring(slot)]
 			if rarity then
 				equippedTotal += 1
-				order += 1
 				equippedCounts[rarity] = (equippedCounts[rarity] or 0) + 1
-				addCard(rarity, slot, 1, order)
+				addEntry(rarity, slot, 1)
 			end
 		end
 		for rarity = #ReleaseBox.rewards, 1, -1 do
 			local count = (data.owned[tostring(rarity)] or 0) - (equippedCounts[rarity] or 0)
 			if count > 0 then
-				order += 1
-				addCard(rarity, nil, count, order)
+				addEntry(rarity, nil, count)
 			end
 		end
+		table.sort(entries, function(a, b)
+			if a.favorite ~= b.favorite then return a.favorite end
+			if a.favorite then
+				local firstRate = ReleaseBox.rewards[a.rarity].shards
+				local secondRate = ReleaseBox.rewards[b.rarity].shards
+				if firstRate ~= secondRate then return firstRate > secondRate end
+			end
+			return a.order < b.order
+		end)
+		for order, entry in entries do addCard(entry, order, newlyFavorited) end
+		selection = previousKey and cardOptions[previousKey]
+		updateSelection()
 		full.Visible = data.capacity > 0 and equippedTotal == data.capacity
-		list.Visible = order > 0
+		list.Visible = #entries > 0
 		empty.Text = "YOU HAVE NO\nEXCLUSIVE\nBRAINROTS"
-		empty.Visible = order == 0
-		shopButton.Visible = order == 0
+		empty.Visible = #entries == 0
+		shopButton.Visible = #entries == 0
+		favorite.Visible = #entries > 0
+		sell.Visible = #entries > 0
+		payout.Visible = #entries > 0
 	end
 	local changed = player:GetAttributeChangedSignal("ExclusiveBackpack"):Connect(refresh)
 	panel.Destroying:Once(function() changed:Disconnect() end)
+	favorite.Visible = false
+	sell.Visible = false
+	payout.Visible = false
 	refresh()
 end
 

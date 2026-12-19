@@ -146,7 +146,7 @@ local function chestPanel(root, leftRail)
 	divider.BackgroundColor3 = Color3.fromRGB(9, 15, 26)
 	divider.BackgroundTransparency = 0
 	divider.ZIndex = 5
-	local headerIcon = Icons.draw("Chest", header, 62, UDim2.fromOffset(28, 0))
+	local headerIcon = Icons.draw("Chest", header, 56, UDim2.fromOffset(8, 3))
 	headerIcon.ZIndex = 5
 	local title = text(header, "Title", "LUCKY BOX", UDim2.fromOffset(230, 58), UDim2.fromOffset(77, 0), 36, white, false)
 	title.Font = Enum.Font.Arcade

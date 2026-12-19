@@ -42,6 +42,7 @@ end
 
 local remotes = ReplicatedStorage.Shared.Remotes
 local dropVisuals = remotes.DropVisuals
+local cashPurchaseVisual = remotes.CashPurchaseVisual
 local action = remotes.BoardAction
 local releaseOpening = remotes.ReleaseOpening
 local dropSources = {}
@@ -257,11 +258,56 @@ end
 
 local function refreshBackpack(player, session)
 	local data = session.profile.Data
+	session.backpackRevision = (session.backpackRevision or 0) + 1
 	player:SetAttribute("ExclusiveBackpack", HttpService:JSONEncode({
 		owned = data.releaseOwned or {},
 		equipped = data.releaseEquipment or {},
+		favorites = data.releaseFavorites or {},
 		capacity = math.min(#session.plot.exclusivePads, ReleaseBox.padCount),
+		revision = session.backpackRevision,
 	}))
+end
+
+--[[ Applies a favorite or sale to the current backpack selection. ]]
+local function editReleaseInventory(player, session, command, rarity, revision, selection)
+	if revision ~= session.backpackRevision or not ReleaseBox.rewards[rarity] then return end
+	local data = session.profile.Data
+	local key = tostring(rarity)
+	local owned = data.releaseOwned and data.releaseOwned[key]
+	if not owned or owned < 1 then return end
+	local favorites = data.releaseFavorites or {}
+	if command == "FavoriteRelease" then
+		if type(selection) ~= "boolean" then return end
+		favorites[key] = if selection then true else nil
+		data.releaseFavorites = favorites
+		refreshBackpack(player, session)
+		return
+	end
+
+	if favorites[key] then return end
+	local capacity = math.min(#session.plot.exclusivePads, ReleaseBox.padCount)
+	if type(selection) ~= "number" or selection % 1 ~= 0 or selection < 0 or selection > capacity then return end
+	local equipment = data.releaseEquipment or {}
+	if selection == 0 then
+		local available = owned
+		for slot = 1, capacity do
+			if equipment[tostring(slot)] == rarity then available -= 1 end
+		end
+		if available <= 0 then return end
+	else
+		local slot = tostring(selection)
+		if equipment[slot] ~= rarity then return end
+		equipment[slot] = nil
+	end
+
+	data.releaseOwned[key] = if owned > 1 then owned - 1 else nil
+	local payout = ReleaseBox.sellValue(rarity)
+	session.board.cash = math.min(1e100, session.board.cash + payout)
+	if selection > 0 then renderSlot(session, Board.capacity + selection) end
+	refreshBackpack(player, session)
+	refreshSale(player, session)
+	refreshBuyQuotes(player, session.board)
+	action:FireClient(player, "Sold " .. ReleaseBox.rewards[rarity].name .. " for $" .. Currency.format(payout), false, nil, "ExclusiveSale")
 end
 
 local function updatePassLabels(session)
@@ -305,7 +351,6 @@ MarketplaceService.ProcessReceipt = function(receipt)
 		receipts = {}
 		profile.Data.processedReceipts = receipts
 	end
-	local cashGranted = false
 	if not receipts[receipt.PurchaseId] then
 		local result = true
 		if rolls then
@@ -332,7 +377,7 @@ MarketplaceService.ProcessReceipt = function(receipt)
 			local premium = if player.MembershipType == Enum.MembershipType.Premium then 1.2 else 1
 			local reward = math.floor(math.min(production, session.board.sellRate) * Board.shardPrice * multiplier * premium * seconds)
 			session.board.cash = math.min(1e100, session.board.cash + reward)
-			cashGranted = reward > 0
+			session.cashPurchaseEffects[receipt.PurchaseId] = reward > 0
 			refreshSale(player, session)
 		end
 		receipts[receipt.PurchaseId] = result
@@ -344,8 +389,13 @@ MarketplaceService.ProcessReceipt = function(receipt)
 		if result then
 			if rolls and type(result) == "table" and player.Parent == Players then
 				releaseOpening:FireClient(player, receipt.PurchaseId, result)
-			elseif cashGranted and player.Parent == Players then
-				action:FireClient(player, nil, false, nil, "Claim")
+			elseif session.cashPurchaseEffects[receipt.PurchaseId] ~= nil then
+				local hasCashReward = session.cashPurchaseEffects[receipt.PurchaseId]
+				session.cashPurchaseEffects[receipt.PurchaseId] = nil
+				if player.Parent == Players then
+					action:FireClient(player, nil, false, nil, "CashPurchase")
+					if hasCashReward then cashPurchaseVisual:FireAllClients(player.UserId, session.plot.tray.CFrame) end
+				end
 			end
 			pendingReceipts[receipt.PurchaseId] = nil
 			return Enum.ProductPurchaseDecision.PurchaseGranted
@@ -508,6 +558,7 @@ local function join(player)
 	local session = {
 		plot = plot, board = profile.Data.board, profile = profile, loot = loot, shardPhysics = ShardPhysics.new(plot, loot),
 		nextDrop = {},
+		cashPurchaseEffects = {},
 		lastBuy = -math.huge, lastUpgrade = -math.huge, onMerge = false,
 		nextClaimAt = 0,
 		stepButtonStates = {},
@@ -590,7 +641,7 @@ local function join(player)
 	if player.Character then task.defer(placeCharacter, player.Character) end
 end
 
-action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
+action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, selection)
 	local session = sessions[player]
 	if not session or not session.profile:IsActive() then return end
 	if command == "Rebirth" then
@@ -620,11 +671,16 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice)
 		end
 		return
 	end
-	if command == "PurchaseRelease" or command == "EquipRelease" or command == "UnequipRelease" then
+	if command == "PurchaseRelease" or command == "EquipRelease" or command == "UnequipRelease"
+		or command == "FavoriteRelease" or command == "SellRelease" then
 		if type(quantity) ~= "number" or quantity % 1 ~= 0 then return end
 		local now = os.clock()
 		if now - (session.lastReleaseAction or -math.huge) < 0.3 then return end
 		session.lastReleaseAction = now
+		if command == "FavoriteRelease" or command == "SellRelease" then
+			editReleaseInventory(player, session, command, quantity, quotedPrice, selection)
+			return
+		end
 		if command == "PurchaseRelease" then
 			if session.releaseAllowed and (quantity == 1 or quantity == 10) then
 				local productId = if quantity == 1 then ReleaseBox.productId else ReleaseBox.bundleProductId
@@ -825,6 +881,7 @@ local function updateInteractions(player, session, position)
 		local onButton = position ~= nil and isOnButton(position, button)
 		if onButton and not session.stepButtonStates[button] then
 			animateButtonStep(button)
+			action:FireClient(player, nil, false, nil, "Step")
 		end
 		session.stepButtonStates[button] = onButton
 	end

@@ -40,6 +40,7 @@ local chestCount = 0
 local chestNotice
 local chestTier
 local chestRevision = 0
+local chestErrorSequence = 0
 local recycleAvailable
 local recycleData
 
@@ -50,22 +51,29 @@ local function refresh()
 	local count = player:GetAttribute("BuyCount" .. quantity) or 0
 	quotedPrice = count * buyTier.buyPrice
 	BuyControl.update(ui.purchase, buyTier, quantity, count, "$" .. Currency.format(quotedPrice), cash >= quotedPrice)
+	ui.purchase.buy:SetAttribute("SuppressTapSound", count > 0 and cash < quotedPrice)
 	ui.cash.Text = "$" .. Currency.format(cash)
 	local chest = chestTier and Board.chest.boxes[chestTier]
 	if chest then Hud.setChest(ui.chest, chest, chestTier) end
 	ui.chest.status.Text = chestNotice or (if chest and cash < chest.price
 		then "Need $" .. Currency.format(chest.price - cash) .. " more to unlock"
 		else "Keep one pad free for your reward.")
+	ui.chest.status.TextColor3 = if chestNotice or (chest and cash < chest.price)
+		then Color3.fromRGB(255, 130, 116) else Color3.fromRGB(173, 187, 211)
 	local canUnlock = chest ~= nil and cash >= chest.price and chestCount > 0
-	ui.chest.unlock.Active = canUnlock
-	ui.chest.unlock.Interactable = canUnlock
+	ui.chest.unlock.Active = chest ~= nil and chestCount > 0
+	ui.chest.unlock.Interactable = chest ~= nil and chestCount > 0
 	ui.chest.unlock.AutoButtonColor = canUnlock
 	ui.chest.unlockLabel.TextTransparency = if canUnlock then 0 else 0.4
+	ui.chest.unlock:SetAttribute("SuppressTapSound", not canUnlock)
 	ui.shards.Text = Currency.format(shards)
 end
 
 for _, attribute in {"Cash", "Shards", "BuyTier"} do
-	player:GetAttributeChangedSignal(attribute):Connect(refresh)
+	player:GetAttributeChangedSignal(attribute):Connect(function()
+		if attribute == "Cash" then chestNotice = nil end
+		refresh()
+	end)
 end
 refresh()
 
@@ -169,6 +177,13 @@ action.OnClientEvent:Connect(function(message, merged, event, cue)
 	if event == "ChestStatus" then
 		chestNotice = message
 		refresh()
+		chestErrorSequence += 1
+		local currentSequence = chestErrorSequence
+		ui.chest.unlock.BackgroundColor3 = Color3.fromRGB(255, 100, 90)
+		task.delay(0.35, function()
+			if currentSequence ~= chestErrorSequence or not ui.chest.unlock.Parent then return end
+			TweenService:Create(ui.chest.unlock, TweenInfo.new(0.25), { BackgroundColor3 = Color3.fromRGB(184, 243, 109) }):Play()
+		end)
 		return
 	end
 	if event == "ChestReward" then

@@ -1,5 +1,6 @@
 local Map = {}
 local Currency = require(game:GetService("ReplicatedStorage").Shared.Modules.Currency)
+local SaleSign = require(script.Parent.SaleSign)
 
 function Map.part(parent, name, size, cf, color)
 	local part = Instance.new("Part")
@@ -37,53 +38,17 @@ end
 local buttonNames = { ["Really red"] = "Sell", ["Lime green"] = "Claim", ["Pastel blue-green"] = "Upgrades" }
 
 local function createSaleSign(plot)
-	local panel
-	for _, piece in plot.model.Model:GetChildren() do
-		if piece:IsA("BasePart") and piece.BrickColor.Name == "Institutional white" then
-			panel = piece
-			break
-		end
-	end
-	assert(panel, "Missing wooden sign panel in " .. plot.vacantLabel)
-
-	local gui = panel:FindFirstChild("SaleDisplay")
-	if not gui then
-		gui = Instance.new("SurfaceGui")
-		gui.Name = "SaleDisplay"
-		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		gui.PixelsPerStud = 48
-		gui.LightInfluence = 0.2
-		gui.MaxDistance = 65
-		gui.Parent = panel
-	end
-	local claimPosition = panel.CFrame:PointToObjectSpace(plot.claim.Position)
-	gui.Face = if claimPosition.Z < 0 then Enum.NormalId.Front else Enum.NormalId.Back
-
-	for index, name in {"Owner", "Selling", "ShardQueue", "Claimable"} do
-		local row = gui:FindFirstChild(name)
-		if not row then
-			row = Instance.new("TextLabel")
-			row.Name = name
-			row.BackgroundTransparency = 1
-			row.TextScaled = true
-			row.Font = Enum.Font.GothamBold
-			row.TextColor3 = if name == "Claimable" then Color3.fromRGB(28, 100, 50) else Color3.fromRGB(53, 38, 28)
-			row.Parent = gui
-		end
-		row.Size = UDim2.fromScale(0.9, 0.21)
-		row.Position = UDim2.fromScale(0.05, 0.055 + (index - 1) * 0.235)
-	end
+	local model = plot.model:FindFirstChild("ConversionSign") or plot.model.Model
 	local oldLabel = plot.claim:FindFirstChild("OwnerLabel")
 	if oldLabel then oldLabel:Destroy() end
-	return gui
+	return SaleSign.mount(model, plot.claim)
 end
 
 function Map.updateSign(plot, sellRate, queuedShards, readyCash)
 	plot.sign.Owner.Text = if plot.owner then plot.owner.DisplayName .. "'s plot" else plot.vacantLabel
-	local unit = if sellRate == 1 then " shard/s" else " shards/s"
-	plot.sign.Selling.Text = "Selling " .. Currency.format(sellRate) .. unit
-	plot.sign.ShardQueue.Text = "Shards left to sell: " .. Currency.format(queuedShards)
-	plot.sign.Claimable.Text = "Claim $" .. Currency.format(readyCash)
+	plot.sign.Selling.Text = Currency.format(sellRate) .. "/s"
+	plot.sign.ShardQueue.Text = Currency.format(queuedShards)
+	plot.sign.Claimable.Text = "$" .. Currency.format(readyCash)
 end
 
 function Map.updateMerge(plot, slots, maxTier)
@@ -229,7 +194,8 @@ function Map.load(world, capacity, maxTier)
 			end
 			local cap = button["Meshes/Button2"]
 			plot[string.lower(role)] = cap
-			label(cap,"ActionLabel",role)
+			local actionLabel = label(cap, "ActionLabel", role)
+			if role == "Claim" then actionLabel.Parent.StudsOffsetWorldSpace = Vector3.new(0, 0.95, 0) end
 		end
 		local merge = model:FindFirstChild("MergeButton")
 		local mergePosition = if merge and merge:IsA("BasePart") then merge.Position else (frame * CFrame.new(-14, 0.15, 0)).Position
@@ -290,6 +256,9 @@ function Map.load(world, capacity, maxTier)
 			plot[config.role .. "Label"] = label(cap, "ActionLabel", config.text)
 			plot[config.role .. "Label"].TextWrapped = true
 			plot[config.role .. "Label"].Parent.Size = UDim2.fromOffset(165, 52)
+			if config.role == "AutoClaim" then
+				plot.AutoClaimLabel.Parent.StudsOffsetWorldSpace = Vector3.new(0, 0.95, 0)
+			end
 		end
 		plot.stepButtons = {
 			plot.merge, plot.sell, plot.claim, plot.upgrades, plot.buyTierButton,

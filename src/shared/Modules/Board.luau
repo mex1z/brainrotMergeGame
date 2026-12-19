@@ -63,13 +63,12 @@ for tier = 1, 5 do
 	}
 end
 
-Board.maxRebirths = 100
-local rebirthCosts = { 100_000_000, 200_000_000, 400_000_000, 800_000_000 }
-
 --[[ Returns the shard cost of a rebirth, if that rebirth is available. ]]
 function Board.rebirthCost(level)
-	if level < 1 or level > Board.maxRebirths then return nil end
-	return rebirthCosts[math.min(level, #rebirthCosts)]
+	if level < 1 or level % 1 ~= 0 then return nil end
+	local cost = 100_000_000 * 2 ^ (level - 1)
+	if cost == math.huge then return nil end
+	return cost
 end
 
 function Board.new()

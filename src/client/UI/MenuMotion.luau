@@ -90,6 +90,23 @@ function MenuMotion.icon(window, target, icon)
 	end)
 end
 
+--[[ Prepares a brief pulse for action feedback. ]]
+function MenuMotion.pulse(visual)
+	local scale = Instance.new("UIScale")
+	scale.Name = "ActionPulse"
+	scale.Parent = visual
+	local timing = TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	local pulse = TweenService:Create(scale, timing, { Scale = 1 })
+	visual.Destroying:Once(function()
+		pulse:Destroy()
+	end)
+	return function()
+		pulse:Cancel()
+		scale.Scale = 0.76
+		pulse:Play()
+	end
+end
+
 --[[ Gives an available action a hover and press response. ]]
 function MenuMotion.button(window, button)
 	local scale = Instance.new("UIScale")

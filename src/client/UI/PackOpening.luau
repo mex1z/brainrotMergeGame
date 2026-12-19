@@ -302,6 +302,7 @@ local function rareDescent(run, entry, reward, landing)
 	overlay.letterbox.Visible = true
 	tween(run, overlay.fade, 0.18, sine, { BackgroundTransparency = 0 })
 	task.wait(0.18)
+	stage.pack:PivotTo(run.packRest * CFrame.new(0, -9, 0))
 	local scene, lid, glow, aura, chestPosition = Stage.beginDescent(stage, reward, landing)
 	local aspect = camera.ViewportSize.X / math.max(1, camera.ViewportSize.Y)
 	local portraitPullback = math.max(0, 1.1 - aspect) * 9
@@ -399,7 +400,6 @@ local function hero(state, run, reward)
 	local rare = reward.stars >= 3
 	local entry = borrowReward(state, run, reward, 5.7)
 	if reward.stars >= 4 then
-		stage.pack:PivotTo(run.packRest * CFrame.new(0, -6, 0))
 		stage.lid:PivotTo(run.lidRest * CFrame.new(0, -6, 0))
 		rareDescent(run, entry, reward, stage.pedestals[1])
 		return
@@ -472,6 +472,7 @@ local function montage(state, run)
 		if reward.stars >= 4 then
 			rareDescent(run, entry, reward, landing)
 			shot(run, 0, Vector3.new(4.9, 18, wideZ + 1.7), Vector3.new(0, 2, 5.8), 47)
+			pack:PivotTo(run.packRest)
 			continue
 		end
 		if index == best and reward.stars >= 3 then
