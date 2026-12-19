@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 
 local CinematicLease = require(script.Parent.CinematicLease)
 local GameSfx = require(script.Parent.GameSfx)
+local Notification = require(script.Parent.Notification)
 local Stage = require(script.Parent.PackCinematicStage)
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local ReleaseBox = require(shared:WaitForChild("Modules"):WaitForChild("ReleaseBox"))
@@ -254,7 +255,9 @@ local function flash(run, position, reward, hero)
 	light.Range = if hero then 19 else 11
 	tween(run, light, if rare then 0.34 else 0.19, quad, { Brightness = 0 })
 	stage.particles.Color = ColorSequence.new(white, reward.color)
-	stage.particles:Emit(if hero then (if rare then 64 else 37) else (if rare then 22 else 9))
+	if not Players.LocalPlayer:GetAttribute("SettingReducedEffects") then
+		stage.particles:Emit(if hero then (if rare then 64 else 37) else (if rare then 22 else 9))
+	end
 	if hero then
 		local pulse = stage.pulse
 		pulse.Color = reward.color
@@ -323,7 +326,7 @@ local function rareDescent(run, entry, reward, landing)
 	local apex = mouth + Vector3.new(0, 2.4, -2.8)
 	flyReward(run, entry, mouth, apex, 0.42, 1.25, 2 * math.pi)
 	glow.Position = mouth
-	aura:Emit(28)
+	if not Players.LocalPlayer:GetAttribute("SettingReducedEffects") then aura:Emit(28) end
 	local apexFocus = apex + Vector3.yAxis * 2
 	tween(run, camera, 0.42, sine, {
 		CFrame = CFrame.lookAt(apexFocus + Vector3.new(-4, 1, -14 - portraitPullback), apexFocus),
@@ -591,7 +594,15 @@ end
 
 --[[ Starts the next confirmed purchase after the camera becomes available. ]]
 local function startNext(state)
-	if state.active or state.promptProduct or #state.queue == 0 or not workspace.CurrentCamera or not state.player.Character then return end
+	if state.active or state.promptProduct or #state.queue == 0 then return end
+	if state.player:GetAttribute("SettingSkipAnimations") then
+		while #state.queue > 0 do
+			local results = table.remove(state.queue, 1)
+			Notification.show(state.playerGui, {{text = "Pack animation skipped (Settings). " .. #results .. " reward(s) added to your backpack!"}}, 3)
+		end
+		return
+	end
+	if not workspace.CurrentCamera or not state.player.Character then return end
 	local lease = CinematicLease.acquire()
 	if not lease then return end
 	local run = {
@@ -670,6 +681,13 @@ function PackOpening.create(playerGui)
 	end)
 	local released = CinematicLease.released:Connect(function() task.defer(resume) end)
 	local spawned = player.CharacterAdded:Connect(function() task.defer(resume) end)
+	local settingChanged = player:GetAttributeChangedSignal("SettingSkipAnimations"):Connect(function()
+		if player:GetAttribute("SettingSkipAnimations") and state.active then
+			finish(state, state.active)
+			Notification.show(playerGui, {{text = "Pack animation skipped because Skip Animations is on in Settings. Rewards are in your backpack!"}}, 3)
+			resume()
+		end
+	end)
 	state.overlay.skip.Activated:Connect(function()
 		table.clear(state.queue)
 		if state.active then finish(state, state.active) end
@@ -682,6 +700,7 @@ function PackOpening.create(playerGui)
 		promptFinished:Disconnect()
 		released:Disconnect()
 		spawned:Disconnect()
+		settingChanged:Disconnect()
 		clearPrompt()
 		table.clear(state.queue)
 		if state.active then finish(state, state.active) end

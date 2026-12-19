@@ -1,4 +1,6 @@
 -- // VARIABLES // --
+local Players = game:GetService("Players")
+
 local Stage = {}
 local origin = Vector3.new(0, 4000, 0)
 local backdrop = Color3.fromRGB(12, 24, 43)
@@ -215,6 +217,7 @@ end
 
 --[[ Gives an especially rare reward a lasting pedestal effect. ]]
 function Stage.aura(stage, rewardModel, landing, reward)
+	if Players.LocalPlayer:GetAttribute("SettingReducedEffects") then return end
 	local color = reward.color
 	local stars = reward.stars
 	local halo = disc(stage.model, "Rare Halo", landing + Vector3.yAxis * 0.035, 3.75, 0.045, color, neon)

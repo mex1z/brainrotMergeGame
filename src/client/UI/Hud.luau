@@ -1,5 +1,4 @@
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 
 local Icons = require(script.Parent.PackIcons)
 local MenuMotion = require(script.Parent.MenuMotion)
@@ -113,14 +112,18 @@ local function chestPanel(root, leftRail)
 	overlay.Visible = false
 
 	local leftPosition = UDim2.new(0, 8, 0.42, 0)
-	local window = make("Frame", overlay, "BeltChest", UDim2.fromOffset(390, 328), leftPosition)
+	local window = make("Frame", overlay, "BeltChest", UDim2.fromOffset(338, 424), leftPosition)
 	window.AnchorPoint = Vector2.new(0, 0.5)
 	window.Active = true
-	window.ClipsDescendants = true
-	skin(window, Color3.fromRGB(23, 30, 47), 2, Color3.fromRGB(9, 15, 26))
-	window.BackgroundTransparency = 0.02
+	window.ClipsDescendants = false
+	skin(window, Color3.fromRGB(39, 30, 20), 0, Color3.new(0, 0, 0))
+	window.BackgroundTransparency = 0.4
 	window.UIStroke.Thickness = 3
-	chestStuds(window, 90, 0.82)
+	chestStuds(window, 63, 0.5)
+	local bodyGradient = Instance.new("UIGradient")
+	bodyGradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(39, 30, 20))
+	bodyGradient.Rotation = 90
+	bodyGradient.Parent = window
 	MenuMotion.entrance(window, leftPosition, UDim2.fromScale(-1, leftPosition.Y.Scale), overlay)
 
 	local scale = Instance.new("UIScale")
@@ -128,27 +131,26 @@ local function chestPanel(root, leftRail)
 	local function fit()
 		local viewport = root.AbsoluteSize
 		local designScale = math.max(0.65, math.min(viewport.X / 1669, viewport.Y / 1080))
-		scale.Scale = math.max(0.01, math.min(designScale, viewport.X * 0.94 / 390, viewport.Y * 0.58 / 328))
+		scale.Scale = math.max(0.01, math.min(designScale, viewport.X * 0.94 / 338, viewport.Y * 0.75 / 424))
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
 
-	local header = make("Frame", window, "Header", UDim2.fromOffset(384, 62), UDim2.fromOffset(3, 3))
+	local header = make("Frame", window, "Header", UDim2.fromOffset(338, 65), UDim2.fromOffset(0, 0))
 	header.ZIndex = 3
 	header.BackgroundColor3 = Color3.new(1, 1, 1)
 	header.BackgroundTransparency = 0
 	local gradient = Instance.new("UIGradient")
-	gradient.Color = ColorSequence.new(Color3.fromRGB(49, 159, 212), Color3.fromRGB(25, 35, 75))
-	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new(Color3.fromRGB(37, 47, 69), Color3.new(1, 1, 1))
 	gradient.Parent = header
-	chestStuds(header, 90, 0.65)
-	local divider = make("Frame", header, "Divider", UDim2.fromOffset(384, 3), UDim2.fromOffset(0, 59))
+	chestStuds(header, 63, 0.5)
+	local divider = make("Frame", header, "Divider", UDim2.fromOffset(338, 3), UDim2.fromOffset(0, 62))
 	divider.BackgroundColor3 = Color3.fromRGB(9, 15, 26)
 	divider.BackgroundTransparency = 0
 	divider.ZIndex = 5
-	local headerIcon = Icons.draw("Chest", header, 56, UDim2.fromOffset(8, 3))
-	headerIcon.ZIndex = 5
-	local title = text(header, "Title", "LUCKY BOX", UDim2.fromOffset(230, 58), UDim2.fromOffset(77, 0), 36, white, false)
+	local headerIcon = Icons.draw("Chest", header, 82, UDim2.fromOffset(-16, -14))
+	headerIcon.ZIndex = 7
+	local title = text(header, "Title", "LUCKY BOX", UDim2.fromOffset(208, 58), UDim2.fromOffset(65, 0), 35, white, false)
 	title.Font = Enum.Font.Arcade
 	title.TextScaled = true
 	title.TextXAlignment = Enum.TextXAlignment.Center
@@ -159,7 +161,7 @@ local function chestPanel(root, leftRail)
 	titleLimit.MaxTextSize = 36
 	titleLimit.Parent = title
 
-	local close = make("TextButton", header, "Close", UDim2.fromOffset(61, 60), UDim2.fromOffset(323, 0))
+	local close = make("TextButton", header, "Close", UDim2.fromOffset(64, 65), UDim2.fromOffset(274, 0))
 	close.ZIndex = 5
 	close.Text = ""
 	skin(close, Color3.fromRGB(244, 84, 82), 0, Color3.fromRGB(39, 22, 40))
@@ -171,10 +173,10 @@ local function chestPanel(root, leftRail)
 	closeIcon.ZIndex = 7
 	MenuMotion.icon(overlay, close, closeIcon)
 
-	local rewardTitle = text(window, "RewardHeading", "POSSIBLE REWARDS", UDim2.fromOffset(209, 21), UDim2.fromOffset(29, 74), 18, white, false)
+	local rewardTitle = text(window, "RewardHeading", "POSSIBLE REWARDS", UDim2.fromOffset(216, 26), UDim2.fromOffset(10, 91), 24, Color3.fromRGB(110, 255, 90), false)
 	rewardTitle.Font = Enum.Font.LuckiestGuy
 	rewardTitle.ZIndex = 4
-	local tier = text(window, "Tier", "", UDim2.fromOffset(125, 21), UDim2.fromOffset(219, 74), 18, Color3.fromRGB(158, 217, 255), false)
+	local tier = text(window, "Tier", "", UDim2.fromOffset(88, 26), UDim2.fromOffset(226, 91), 24, Color3.fromRGB(110, 255, 90), false)
 	tier.Font = Enum.Font.LuckiestGuy
 	tier.TextXAlignment = Enum.TextXAlignment.Center
 	tier.ZIndex = 4
@@ -182,29 +184,32 @@ local function chestPanel(root, leftRail)
 	local rows = {}
 	local accents = {Color3.fromRGB(195, 233, 255), Color3.fromRGB(157, 246, 173), Color3.fromRGB(255, 217, 130)}
 	for index, accent in accents do
-		local row = make("Frame", window, "Reward" .. index, UDim2.fromOffset(358, 38), UDim2.fromOffset(16, 105 + (index - 1) * 44))
+		local row = make("Frame", window, "Reward" .. index, UDim2.fromOffset(206, 59), UDim2.fromOffset(15, 129 + (index - 1) * 78))
 		row.ZIndex = 3
-		skin(row, Color3.fromRGB(37, 47, 69), 2)
-		chestStuds(row, 90, 0.84)
-		local name = text(row, "Reward", "", UDim2.fromOffset(228, 38), UDim2.fromOffset(8, 0), 16, white, false)
+		skin(row, Color3.new(1, 1, 1), 0, Color3.new(0, 0, 0))
+		row.BackgroundTransparency = 0.5
+		local name = text(row, "Reward", "", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), 24, white, false)
+		name.Font = Enum.Font.LuckiestGuy
+		name.TextStrokeTransparency = 0
 		name.TextScaled = true
 		name.TextXAlignment = Enum.TextXAlignment.Center
 		name.ZIndex = 5
 		local limit = Instance.new("UITextSizeConstraint")
-		limit.MaxTextSize = 16
+		limit.MaxTextSize = 24
 		limit.Parent = name
-		local odds = text(row, "Chance", "", UDim2.fromOffset(116, 38), UDim2.fromOffset(207, 0), 19, accent, false)
+		local odds = text(row, "Chance", "", UDim2.fromOffset(88, 59), UDim2.fromOffset(211, 0), 24, Color3.fromRGB(110, 255, 90), false)
 		odds.Font = Enum.Font.LuckiestGuy
 		odds.TextXAlignment = Enum.TextXAlignment.Center
+		odds.TextStrokeTransparency = 0
 		odds.ZIndex = 5
 		rows[index] = {name = name, odds = odds}
 	end
 
-	local status = text(window, "Status", "", UDim2.fromOffset(358, 23), UDim2.fromOffset(16, 240), 13, Color3.fromRGB(173, 187, 211), false)
+	local status = text(window, "Status", "", UDim2.fromOffset(318, 16), UDim2.fromOffset(10, 344), 12, Color3.fromRGB(173, 187, 211), false)
 	status.TextWrapped = true
 	status.TextXAlignment = Enum.TextXAlignment.Center
 	status.ZIndex = 4
-	local unlock = make("TextButton", window, "Unlock", UDim2.fromOffset(242, 46), UDim2.fromOffset(137, 292))
+	local unlock = make("TextButton", window, "Unlock", UDim2.fromOffset(166, 48), UDim2.fromOffset(103, 384))
 	unlock.AnchorPoint = Vector2.new(0.5, 0.5)
 	unlock.ZIndex = 3
 	unlock.Text = ""
@@ -216,13 +221,13 @@ local function chestPanel(root, leftRail)
 	unlockLabel.ZIndex = 5
 	MenuMotion.button(overlay, unlock)
 
-	local discard = make("TextButton", window, "Discard", UDim2.fromOffset(108, 46), UDim2.fromOffset(320, 292))
+	local discard = make("TextButton", window, "Discard", UDim2.fromOffset(111, 48), UDim2.fromOffset(258.5, 384))
 	discard.AnchorPoint = Vector2.new(0.5, 0.5)
 	discard.ZIndex = 3
 	discard.Text = ""
-	skin(discard, Color3.fromRGB(48, 40, 58), 2, Color3.fromRGB(84, 66, 85))
+	skin(discard, Color3.fromRGB(255, 54, 54), 0, Color3.new(0, 0, 0))
 	chestStuds(discard, 90, 0.82)
-	local discardLabel = text(discard, "Caption", "DISCARD", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), 17, Color3.fromRGB(255, 208, 202), false)
+	local discardLabel = text(discard, "Caption", "DISCARD", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), 24, Color3.new(0, 0, 0), false)
 	discardLabel.Font = Enum.Font.LuckiestGuy
 	discardLabel.TextXAlignment = Enum.TextXAlignment.Center
 	discardLabel.ZIndex = 5
@@ -232,58 +237,93 @@ local function chestPanel(root, leftRail)
 end
 
 
-local function recyclePanel(root, leftRail)
-	local amber = Color3.fromRGB(235, 143, 66)
-	local open = button(leftRail, "RecycleOption", "Recycle brainrot", UDim2.fromOffset(192, 38), UDim2.fromOffset(0, 150), amber, white)
-	open.TextSize = 16
-	open.Visible = false
+local function recyclePanel(root)
 	local overlay = make("Frame", root, "RecycleOverlay", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
 	overlay.ZIndex = 20
-	overlay.BackgroundColor3 = Color3.new(0, 0, 0)
-	overlay.BackgroundTransparency = 0.45
 	overlay.Visible = false
-	local window = make("Frame", overlay, "RecycleWindow", UDim2.fromOffset(340, 430), UDim2.new(1, -14, 0.5, 0))
-	window.AnchorPoint = Vector2.new(1, 0.5)
-	window.Active = true
-	skin(window, night, 18, amber)
+	local window = make("Frame", overlay, "RecycleWindow", UDim2.fromOffset(1078, 95), UDim2.fromScale(0.5, 140 / 1080))
+	window.AnchorPoint = Vector2.new(0.5, 0)
+	window.ZIndex = 21
+	MenuMotion.entrance(window, UDim2.fromScale(0.5, 140 / 1080), UDim2.fromScale(0.5, -0.2), overlay)
 	local scale = Instance.new("UIScale")
 	scale.Parent = window
 	local function fit()
 		local viewport = root.AbsoluteSize
-		scale.Scale = math.clamp(math.min((viewport.X - 28) / 340, (viewport.Y - 40) / 430), 0.1, 1)
+		scale.Scale = math.max(0.01, math.min(viewport.X / 1669, viewport.Y / 1080))
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
-	local title = text(window, "Title", "Recycle a brainrot", UDim2.fromOffset(260, 35), UDim2.fromOffset(14, 12), 22, white, true)
-	local close = button(window, "Close", "×", UDim2.fromOffset(34, 34), UDim2.fromOffset(292, 12), panel, white)
-	Icons.close(close)
-	local info = text(window, "Info", "Choose one to clear a pad and get 50% of its buy value back.", UDim2.fromOffset(312, 34), UDim2.fromOffset(14, 52), 12, soft)
-	info.TextWrapped = true
-	local list = make("ScrollingFrame", window, "BrainrotList", UDim2.fromOffset(312, 220), UDim2.fromOffset(14, 92))
-	list.BackgroundTransparency = 0
-	list.BackgroundColor3 = panel
-	list.BorderSizePixel = 0
-	list.ScrollBarThickness = 5
-	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	list.CanvasSize = UDim2.fromOffset(0, 0)
-	local listCorner = Instance.new("UICorner")
-	listCorner.CornerRadius = UDim.new(0, 10)
-	listCorner.Parent = list
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 5)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = list
-	local listPadding = Instance.new("UIPadding")
-	listPadding.PaddingTop = UDim.new(0, 5)
-	listPadding.PaddingLeft = UDim.new(0, 5)
-	listPadding.PaddingRight = UDim.new(0, 5)
-	listPadding.Parent = list
-	local selected = text(window, "Selected", "Select a brainrot to recycle", UDim2.fromOffset(312, 35), UDim2.fromOffset(14, 320), 13, gold)
-	local confirm = button(window, "Confirm", "Recycle", UDim2.fromOffset(312, 48), UDim2.fromOffset(14, 368), amber, white)
-	confirm.Active = false
-	confirm.AutoButtonColor = false
-	confirm.BackgroundTransparency = 0.45
-	return {open = open, overlay = overlay, close = close, list = list, selected = selected, confirm = confirm, rows = {}, selection = nil, lastData = nil}
+	local title = text(window, "Title", "YOUR PADS ARE FULL, DELETE YOUR WEAKEST BRAINROT TO FREE UP A SLOT?", UDim2.fromOffset(1078, 32), UDim2.fromOffset(0, 0), 32, Color3.new(1, 1, 1))
+	title.Font = Enum.Font.LuckiestGuy
+	title.TextXAlignment = Enum.TextXAlignment.Center
+	title.TextScaled = true
+	title.ZIndex = 22
+	local titleStroke = Instance.new("UIStroke")
+	titleStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	titleStroke.Color = Color3.new(0, 0, 0)
+	titleStroke.Thickness = 3
+	titleStroke.Parent = title
+	local buttons = {}
+	for _, config in {
+		{ name = "Confirm", caption = "YES", x = 397, color = Color3.fromRGB(54, 255, 67) },
+		{ name = "Close", caption = "NO", x = 552, color = Color3.fromRGB(255, 54, 54) },
+	} do
+		local choice = make("TextButton", window, config.name, UDim2.fromOffset(112, 51), UDim2.fromOffset(config.x, 44))
+		choice.AnchorPoint = Vector2.new(0.5, 0.5)
+		choice.Position = UDim2.fromOffset(config.x + 56, 69.5)
+		choice.Text = ""
+		choice.AutoButtonColor = false
+		choice.ZIndex = 22
+		skin(choice, Color3.new(1, 1, 1), 0, Color3.new(0, 0, 0))
+		local gradient = Instance.new("UIGradient")
+		gradient.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, config.color),
+			ColorSequenceKeypoint.new(0.5625, config.color),
+			ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
+		})
+		gradient.Transparency = NumberSequence.new(0.3)
+		gradient.Parent = choice
+		chestStuds(choice, 63, 0.5)
+		local caption = text(choice, "Caption", config.caption, UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), 36, Color3.new(1, 1, 1))
+		caption.Font = Enum.Font.LuckiestGuy
+		caption.TextXAlignment = Enum.TextXAlignment.Center
+		caption.ZIndex = 24
+		local stroke = Instance.new("UIStroke")
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+		stroke.Color = Color3.new(0, 0, 0)
+		stroke.Thickness = 3
+		stroke.Parent = caption
+		MenuMotion.button(overlay, choice)
+		local hover = TweenService:Create(choice, TweenInfo.new(0.16), { BackgroundColor3 = Color3.fromRGB(215, 215, 215) })
+		local normal = TweenService:Create(choice, TweenInfo.new(0.16), { BackgroundColor3 = Color3.new(1, 1, 1) })
+		choice.MouseEnter:Connect(function()
+			if not overlay.Visible or not choice.Interactable then return end
+			normal:Cancel()
+			hover:Play()
+		end)
+		choice.MouseLeave:Connect(function()
+			hover:Cancel()
+			normal:Play()
+		end)
+		choice:GetPropertyChangedSignal("Interactable"):Connect(function()
+			if choice.Interactable then return end
+			hover:Cancel()
+			normal:Play()
+		end)
+		local visibility = overlay:GetPropertyChangedSignal("Visible"):Connect(function()
+			if overlay.Visible then return end
+			hover:Cancel()
+			normal:Cancel()
+			choice.BackgroundColor3 = Color3.new(1, 1, 1)
+		end)
+		choice.Destroying:Once(function()
+			visibility:Disconnect()
+			hover:Destroy()
+			normal:Destroy()
+		end)
+		buttons[config.name] = choice
+	end
+	return {overlay = overlay, close = buttons.Close, confirm = buttons.Confirm}
 end
 
 function Hud.create()
@@ -433,14 +473,7 @@ function Hud.create()
 		walletScale.Scale = if stacked then sideScale else math.min(1.3 * hudScale, sideSpace / 176)
 		premiumScale.Scale = if stacked then sideScale else hudScale
 		wallet.Position = UDim2.new(0, 14, 1, bottom)
-		local touchControls = UserInputService.TouchEnabled
-		local premiumBottom = if touchControls then math.min(bottom, -104) else bottom
-		local premiumRight = if touchControls and viewport.X > viewport.Y then -112 else -14
-		local premiumLeft = viewport.X + premiumRight - 155 * premiumScale.Scale
-		if premiumLeft < (viewport.X + purchaseWidth * buyScale) / 2 then
-			premiumBottom = math.min(premiumBottom, abovePurchase)
-		end
-		premium.Position = UDim2.new(1, premiumRight, 1, premiumBottom)
+		premium.Position = UDim2.new(1, -14, 1, -14)
 		positionCashPlus()
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBottomHud)
@@ -467,52 +500,13 @@ function Hud.create()
 		gui = gui, cash = cash, shards = shards, notice = notice, purchase = purchase, premium = premium, cashPlus = cashPlus,
 		shopToggle = shopToggle, backpackToggle = backpack,
 		flare = flare, chest = chestPanel(root, leftRail),
-		recycle = recyclePanel(root, leftRail),
+		recycle = recyclePanel(root),
 	}
 end
 
-function Hud.updateRecycle(recycle, available, options, data)
-	recycle.open.Visible = available
-	if not available then recycle.overlay.Visible = false end
-	if recycle.lastData == data then return end
-	recycle.lastData = data
-	for _, row in recycle.rows do row:Destroy() end
-	table.clear(recycle.rows)
-	local stillSelected
-	for index, option in options do
-		option.listIndex = index
-		local row = button(recycle.list, "Option" .. index,
-			"Pad " .. string.format("%02d", option.slot) .. "  ·  " .. option.label .. "  ·  +$" .. Currency.format(option.refund),
-			UDim2.new(1, -10, 0, 38), UDim2.fromOffset(0, 0), panel, white)
-		row.LayoutOrder = index
-		row.TextSize = 14
-		table.insert(recycle.rows, row)
-		if recycle.selection and recycle.selection.slot == option.slot and recycle.selection.tier == option.tier then
-			stillSelected = option
-		end
-	end
-	Hud.selectRecycle(recycle, stillSelected)
-end
-
-function Hud.selectRecycle(recycle, option)
-	recycle.selection = option
-	if not option then
-		recycle.selected.Text = "Select a brainrot to recycle"
-		recycle.confirm.Text = "Recycle"
-		recycle.confirm.Active = false
-		recycle.confirm.AutoButtonColor = false
-		recycle.confirm.BackgroundTransparency = 0.45
-		return
-	end
-	recycle.selected.Text = option.label .. "  ·  Refund $" .. Currency.format(option.refund)
-	recycle.confirm.Text = "Recycle " .. option.label .. " for $" .. Currency.format(option.refund)
-	recycle.confirm.Active = true
-	recycle.confirm.AutoButtonColor = true
-	recycle.confirm.BackgroundTransparency = 0
-	for _, row in recycle.rows do
-		local selected = row.Name == "Option" .. tostring(option.listIndex)
-		row.BackgroundColor3 = if selected then blue else panel
-	end
+function Hud.updateRecycle(recycle, available)
+	recycle.overlay.Visible = available
+	recycle.confirm.Interactable = available
 end
 
 --[[ Displays the current box's tier, price, and reward odds. ]]
@@ -522,7 +516,7 @@ function Hud.setChest(chest, config, tier)
 	for index, reward in config.rewards do
 		local row = chest.rows[index]
 		row.name.Text = reward.label
-		row.odds.Text = reward.weight .. "%"
+		row.odds.Text = reward.weight .. "%\n" .. string.rep("★", index)
 	end
 end
 

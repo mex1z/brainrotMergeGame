@@ -1,8 +1,10 @@
 -- // VARIABLES // --
+local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
 
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Currency = require(shared:WaitForChild("Modules"):WaitForChild("Currency"))
@@ -11,11 +13,14 @@ local remote = shared:WaitForChild("Remotes"):WaitForChild("DropVisuals")
 local shardImage = "rbxassetid://118627350710926"
 local playbackDelay = 0.28
 local dropWindup = 0.06
-local dropHop = 0.19
-local dropSettle = 0.12
+local dropShiftDuration = 0.37
 local dropAnimationDistance = 95
+local idleAnimationDistance = 105
+local idleInterval = 1 / 30
+local modelTag = "PlotDisplayBrainrot"
 local visuals = {}
 local poses = {}
+local nextIdleAt = 0
 local displayFolder
 local shardTemplate
 
@@ -148,6 +153,7 @@ end
 local function receiveSnapshot(snapshot, sampledAt)
 	local seen = {}
 	for _, data in snapshot do
+		if Players.LocalPlayer:GetAttribute("SettingReducedEffects") and string.sub(data.key, 1, #tostring(Players.LocalPlayer.UserId) + 1) ~= tostring(Players.LocalPlayer.UserId) .. ":" then continue end
 		seen[data.key] = true
 		local visual = visuals[data.key]
 		if not visual then
@@ -197,66 +203,73 @@ local function renderDrop(visual, playbackTime)
 	if not object.Parent then object.Parent = displayFolder end
 end
 
---[[
-	Queues the brainrot's reaction to a confirmed drop.
-]]
-local function queueDropPoses(sources, sampledAt)
-	local camera = workspace.CurrentCamera
-	if not camera then return end
-	local cameraPosition = camera.CFrame.Position
-	for _, model in sources do
-		local pad = model.Parent
-		if not pad or not pad:IsA("BasePart") then continue end
-		local distance = (pad.Position - cameraPosition).Magnitude
-		if distance > dropAnimationDistance then continue end
-		local pose = poses[model]
-		if not pose then
-			local rest = model:GetPivot()
-			local foot = pad.CFrame * CFrame.new(0, pad.Size.Y * 0.5, 0)
-			local bounds, size = model:GetBoundingBox()
-			local boundsOffset = foot:ToObjectSpace(bounds)
-			local side = if math.floor(pad.Position.X + pad.Position.Z) % 2 == 0 then 1 else -1
-			pose = {
-				pad = pad, rest = rest, foot = foot, offset = foot:ToObjectSpace(rest), side = side,
-				boundsOffset = boundsOffset, halfSize = size / 2,
-			}
-			poses[model] = pose
-		end
-		pose.startedAt = sampledAt - dropWindup
-		pose.soundPending = distance < 30
-	end
-end
-
 --[[ Finds the bottom of the model's bounds relative to the pad. ]]
 local function bottomOfBounds(frame, halfSize)
 	return frame.Y - math.abs(frame.RightVector.Y) * halfSize.X
 		- math.abs(frame.UpVector.Y) * halfSize.Y - math.abs(frame.LookVector.Y) * halfSize.Z
 end
 
---[[
-	Applies the anticipation, hop, or landing pose for a drop.
-]]
-local function renderDropPose(model, pose, elapsed)
-	local height, pitch, roll
-	if elapsed < dropWindup then
-		local t = elapsed / dropWindup
-		height, pitch, roll = 0.08 * t, -0.09 * t, -0.06 * t
-	elseif elapsed < dropWindup + dropHop then
-		local t = (elapsed - dropWindup) / dropHop
-		local lift = 4 * t * (1 - t)
-		height = 0.08 + 0.60 * lift
-		pitch = -0.09 + 0.16 * t + 0.12 * lift
-		roll = -0.06 + 0.12 * t + 0.11 * lift
-	else
-		local t = (elapsed - dropWindup - dropHop) / dropSettle
-		local ease = (1 - t) ^ 2
-		height, pitch, roll = 0.08 * ease, 0.07 * ease, 0.06 * ease
+--[[ Records the display's resting transform before animation starts. ]]
+local function trackModel(model)
+	if poses[model] or not model:IsA("Model") then return end
+	local pad = model.Parent
+	if not pad or not pad:IsA("BasePart") then return end
+	local rest = model:GetPivot()
+	local foot = pad.CFrame * CFrame.new(0, pad.Size.Y * 0.5, 0)
+	local bounds, size = model:GetBoundingBox()
+	local boundsOffset = foot:ToObjectSpace(bounds)
+	local halfSize = size / 2
+	local seed = math.floor(pad.Position.X * 13 + pad.Position.Z * 19)
+	poses[model] = {
+		pad = pad, rest = rest, foot = foot, offset = foot:ToObjectSpace(rest),
+		side = if seed % 2 == 0 then 1 else -1,
+		phase = (seed % 113) / 113 * 2 * math.pi,
+		flying = model:GetAttribute("FlyingIdle") == true,
+		boundsOffset = boundsOffset, halfSize = halfSize,
+		restBottom = bottomOfBounds(boundsOffset, halfSize),
+	}
+end
+
+--[[ Returns a display to its original pose when its animation ends. ]]
+local function untrackModel(model)
+	local pose = poses[model]
+	if pose and pose.moving and model.Parent == pose.pad then model:PivotTo(pose.rest) end
+	poses[model] = nil
+end
+
+--[[ Queues the brainrot's reaction to a confirmed drop. ]]
+local function queueDropPoses(sources, sampledAt)
+	local camera = workspace.CurrentCamera
+	if not camera then return end
+	local cameraPosition = camera.CFrame.Position
+	for _, model in sources do
+		trackModel(model)
+		local pose = poses[model]
+		if not pose then continue end
+		local distance = (pose.foot.Position - cameraPosition).Magnitude
+		if distance > dropAnimationDistance then continue end
+		pose.startedAt = sampledAt - dropWindup
+		pose.soundPending = distance < 30
 	end
-	local tilt = CFrame.Angles(pitch, 0, roll * pose.side)
-	local restBottom = bottomOfBounds(pose.boundsOffset, pose.halfSize)
-	local tiltedBottom = bottomOfBounds(tilt * pose.boundsOffset, pose.halfSize)
-	local correction = math.max(0, restBottom - tiltedBottom)
-	model:PivotTo(pose.foot * CFrame.new(0, height + correction, 0) * tilt * pose.offset)
+end
+
+--[[ Combines idle and shard-drop motion without moving the pad. ]]
+local function animateModel(model, pose, time, elapsed)
+	local phase = time * (if pose.flying then 2.7 else 2.15) + pose.phase
+	local sway = math.sin(phase)
+	if pose.flying then
+		local height = (1 - math.cos(phase)) * 0.24
+		local tilt = CFrame.Angles(math.cos(phase) * 0.065, sway * 0.075, sway * 0.085)
+		local tiltedBottom = bottomOfBounds(tilt * pose.boundsOffset, pose.halfSize)
+		local correction = math.max(0, pose.restBottom - tiltedBottom)
+		model:PivotTo(pose.foot * CFrame.new(0, height + correction, 0) * tilt * pose.offset)
+	else
+		local shift = if elapsed then math.sin(math.pi * elapsed / dropShiftDuration) ^ 2 * pose.side else 0
+		local slide = CFrame.new(0.035 * sway + 0.025 * shift, 0, 0)
+		local turn = CFrame.Angles(0, 0.055 * sway + 0.030 * shift, 0)
+		model:PivotTo(pose.foot * slide * turn * pose.offset)
+	end
+	pose.moving = true
 end
 
 -- // INITIALIZATION // --
@@ -264,6 +277,9 @@ displayFolder = Instance.new("Folder")
 displayFolder.Name = "LocalDropVisuals"
 displayFolder.Parent = workspace
 shardTemplate = buildShardTemplate()
+local modelAdded = CollectionService:GetInstanceAddedSignal(modelTag):Connect(trackModel)
+local modelRemoved = CollectionService:GetInstanceRemovedSignal(modelTag):Connect(untrackModel)
+for _, model in CollectionService:GetTagged(modelTag) do trackModel(model) end
 
 local snapshotConnection = remote.OnClientEvent:Connect(function(kind, data, sampledAt, sources)
 	if kind == "Snapshot" then
@@ -285,30 +301,45 @@ local renderConnection = RunService.PreRender:Connect(function()
 			renderDrop(visual, playbackTime)
 		end
 	end
+	local camera = workspace.CurrentCamera
+	local cameraPosition = camera and camera.CFrame.Position
+	local idleStep = playbackTime >= nextIdleAt
+	if idleStep then nextIdleAt = playbackTime + idleInterval end
 	for model, pose in poses do
-		local elapsed = playbackTime - pose.startedAt
+		local elapsed = pose.startedAt and playbackTime - pose.startedAt
 		if model.Parent ~= pose.pad then
-			poses[model] = nil
-		elseif elapsed >= dropWindup + dropHop + dropSettle then
-			model:PivotTo(pose.rest)
-			poses[model] = nil
-		elseif elapsed >= 0 then
-			if pose.soundPending and elapsed >= dropWindup then
-				pose.soundPending = false
-				GameSfx.play("Drop")
-			end
-			renderDropPose(model, pose, elapsed)
+			untrackModel(model)
+			continue
 		end
+		if elapsed and elapsed >= dropShiftDuration then
+			pose.startedAt = nil
+			pose.soundPending = nil
+			elapsed = nil
+		end
+		local reacting = elapsed ~= nil and elapsed >= 0
+		if not idleStep and not reacting then continue end
+		if not cameraPosition or (pose.foot.Position - cameraPosition).Magnitude > idleAnimationDistance then
+			if pose.moving then
+				model:PivotTo(pose.rest)
+				pose.moving = false
+			end
+			continue
+		end
+		if reacting and pose.soundPending and elapsed >= dropWindup then
+			pose.soundPending = false
+			GameSfx.play("Drop")
+		end
+		animateModel(model, pose, playbackTime, if reacting then elapsed else nil)
 	end
 end)
 
 script.Destroying:Connect(function()
 	snapshotConnection:Disconnect()
 	renderConnection:Disconnect()
+	modelAdded:Disconnect()
+	modelRemoved:Disconnect()
 	for _, visual in visuals do visual.object:Destroy() end
-	for model, pose in poses do
-		if model.Parent == pose.pad then model:PivotTo(pose.rest) end
-	end
+	for model in poses do untrackModel(model) end
 	displayFolder:Destroy()
 	shardTemplate:Destroy()
 end)

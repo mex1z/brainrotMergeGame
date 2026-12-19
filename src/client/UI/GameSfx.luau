@@ -6,7 +6,7 @@ local CinematicLease = require(script.Parent.CinematicLease)
 
 local GameSfx = {}
 local masterVolume = 0.68
-local screens = { MergeHUD = true, BrainrotIndex = true, CashAdmin = true }
+local screens = { MergeHUD = true, BrainrotIndex = true, CashAdmin = true, SettingsUI = true }
 local cues = {
 	Tap = { id = 74427550318851, volume = 0.19, speed = 1, cooldown = 0.08 },
 	Step = { id = 74427550318851, volume = 0.19, speed = 1, cooldown = 0.08 },
@@ -55,8 +55,12 @@ local function startMixer()
 	graph.Name = "LocalGameSfx"
 	local master = Instance.new("AudioFader")
 	master.Name = "SfxVolume"
-	master.Volume = masterVolume
+	master.Volume = if Players.LocalPlayer:GetAttribute("SettingSoundEffects") == false then 0 else masterVolume
 	master.Parent = graph
+	local settingConnection = Players.LocalPlayer:GetAttributeChangedSignal("SettingSoundEffects"):Connect(function()
+		master.Volume = if Players.LocalPlayer:GetAttribute("SettingSoundEffects") == false then 0 else masterVolume
+	end)
+	graph.Destroying:Once(function() settingConnection:Disconnect() end)
 	local output = Instance.new("AudioDeviceOutput")
 	output.Player = Players.LocalPlayer
 	output.Parent = graph
@@ -83,7 +87,7 @@ end
 --[[ Plays a cue when its asset is ready and its cooldown has elapsed. ]]
 function GameSfx.play(name)
 	local cue = cues[name]
-	if not cue or (not cue.cinematic and CinematicLease.isBusy()) then return end
+	if not cue or Players.LocalPlayer:GetAttribute("SettingSoundEffects") == false or (not cue.cinematic and CinematicLease.isBusy()) then return end
 	startMixer()
 	local voice = voices[name]
 	local player = voice.player

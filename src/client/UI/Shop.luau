@@ -11,7 +11,7 @@ local MenuWindows = require(script.Parent.MenuWindows)
 local Icons = require(script.Parent.PackIcons)
 local Shop = {}
 local studs = "rbxassetid://90209837303824"
-local shopSize = Vector2.new(850, 500)
+local shopSize = Vector2.new(969, 606)
 local shopCenter = UDim2.fromScale(0.5, 0.5)
 local action = ReplicatedStorage.Shared:WaitForChild("Remotes"):WaitForChild("BoardAction")
 local function texture(parent, image, tileSize, zIndex)
@@ -123,8 +123,8 @@ local function buildBackpack(root, toggle, openShop)
 	scale.Parent = panel
 	local function fit()
 		local size = root.AbsoluteSize
-		local width = if size.X < size.Y then 0.94 else 0.8
-		scale.Scale = math.clamp(math.min(size.X * width / shopSize.X, size.Y * 0.70 / shopSize.Y), 0.01, 0.85)
+		local width = if size.X < size.Y then 0.93 else 0.8
+		scale.Scale = math.max(0.01, math.min(size.X * width / shopSize.X, size.Y * 0.72 / shopSize.Y))
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
@@ -170,7 +170,7 @@ local function buildBackpack(root, toggle, openShop)
 
 	local body = Instance.new("Frame")
 	body.Position = UDim2.fromOffset(12, 94)
-	body.Size = UDim2.new(1, -24, 1, -104)
+	body.Size = UDim2.new(1, -24, 1, -164)
 	body.BackgroundColor3 = Color3.fromRGB(88, 211, 121)
 	body.BackgroundTransparency = 0.7
 	body.ZIndex = 31
@@ -209,7 +209,7 @@ local function buildBackpack(root, toggle, openShop)
 	local confirmingSale = false
 	local cardOutlines = {}
 	local cardOptions = {}
-	local footerTop = 5
+	local footerTop = -55
 	local favorite, favoriteText, favoriteCurrency = pricePlate(panel, panel, "", UDim2.fromOffset(148, 51), UDim2.new(0, 12, 1, footerTop), Color3.new(1, 1, 1), 26)
 	favorite.Name = "Favorite"
 	favorite.ZIndex = 38
@@ -308,19 +308,14 @@ local function buildBackpack(root, toggle, openShop)
 		gradient.Rotation = 90
 		gradient.Parent = card
 		texture(card, studs, 82, 34)
-		local caption = label(card, reward.name, UDim2.new(1, if option.favorite then -46 else -12, 0, 35), UDim2.fromOffset(6, 6), reward.color, 19)
+		local caption = label(card, reward.name .. (if count > 1 then " ×" .. count else ""), UDim2.new(1, if option.favorite then -46 else -12, 0, 35), UDim2.fromOffset(6, 6), reward.color, 19)
 		caption.ZIndex = 36
+		caption.TextWrapped = false
+		caption.TextScaled = true
+		local captionLimit = Instance.new("UITextSizeConstraint")
+		captionLimit.MaxTextSize = 19
+		captionLimit.Parent = caption
 		outlinedDisplay(caption)
-		if count > 1 then
-			local stackCount = label(card, "×" .. count, UDim2.fromOffset(80, 27), UDim2.new(1, -87, 0, 45), Color3.new(1, 1, 1), 20)
-			stackCount.Name = "StackCount"
-			stackCount.BackgroundColor3 = Color3.fromRGB(23, 30, 47)
-			stackCount.BackgroundTransparency = 0.1
-			stackCount.TextScaled = true
-			stackCount.ZIndex = 38
-			addBorder(stackCount, 2)
-			outlinedDisplay(stackCount)
-		end
 		if option.favorite then
 			local star = Instance.new("ImageLabel")
 			star.Name = "FavoriteStar"
@@ -491,8 +486,8 @@ function Shop.create(gui, toggle, backpackToggle, cashPlus)
 	scale.Parent = window
 	local function fit()
 		local viewport = root.AbsoluteSize
-		local widthFraction = if viewport.X < viewport.Y then 0.94 else 0.8
-		scale.Scale = math.clamp(math.min(viewport.X * widthFraction / shopSize.X, viewport.Y * 0.75 / shopSize.Y), 0.01, 0.85)
+		local widthFraction = if viewport.X < viewport.Y then 0.93 else 0.8
+		scale.Scale = math.max(0.01, math.min(viewport.X * widthFraction / shopSize.X, viewport.Y * 0.72 / shopSize.Y))
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
@@ -551,7 +546,7 @@ function Shop.create(gui, toggle, backpackToggle, cashPlus)
 	scroll.BackgroundTransparency = 0.7
 	scroll.BorderSizePixel = 0
 	scroll.ScrollBarThickness = 6
-	scroll.CanvasSize = UDim2.fromOffset(0, 934)
+	scroll.CanvasSize = UDim2.fromOffset(0, 1120)
 	scroll.ZIndex = 31
 	scroll.Parent = window
 	addBorder(scroll, 4)
@@ -720,6 +715,64 @@ function Shop.create(gui, toggle, backpackToggle, cashPlus)
 	for index, entry in cashOffers do
 		cashLabels[index] = offer(cashSection, index, entry[3], entry[1], 4, Color3.fromRGB(81, 157, 46), 60, entry[4], entry[5])
 	end
+	local codesSection = section("CODES", 910, Color3.fromRGB(65, 70, 82), 180)
+	local codeFrame = Instance.new("Frame")
+	codeFrame.Name = "CodeInput"
+	codeFrame.AnchorPoint = Vector2.new(0.5, 0)
+	codeFrame.Position = UDim2.new(0.5, 0, 0, 60)
+	codeFrame.Size = UDim2.fromOffset(438, 92)
+	codeFrame.BackgroundColor3 = Color3.new(1, 1, 1)
+	codeFrame.BackgroundTransparency = 0.2
+	codeFrame.ZIndex = 33
+	codeFrame.Parent = codesSection
+	addBorder(codeFrame, 4)
+	texture(codeFrame, studs, 95, 34)
+	local codeInput = Instance.new("TextBox")
+	codeInput.Name = "Code"
+	codeInput.Size = UDim2.new(1, -101, 1, 0)
+	codeInput.BackgroundTransparency = 1
+	codeInput.ClearTextOnFocus = false
+	codeInput.PlaceholderText = "CODE HERE"
+	codeInput.PlaceholderColor3 = Color3.new(0, 0, 0)
+	codeInput.Text = ""
+	codeInput.TextColor3 = Color3.new(0, 0, 0)
+	codeInput.Font = Enum.Font.LuckiestGuy
+	codeInput.TextSize = 50
+	codeInput.TextScaled = true
+	codeInput.TextXAlignment = Enum.TextXAlignment.Center
+	codeInput.TextYAlignment = Enum.TextYAlignment.Center
+	codeInput.ZIndex = 35
+	codeInput.Parent = codeFrame
+	local codeTextLimit = Instance.new("UITextSizeConstraint")
+	codeTextLimit.MaxTextSize = 48
+	codeTextLimit.Parent = codeInput
+	local redeem = Instance.new("ImageButton")
+	redeem.Name = "Redeem"
+	redeem.AnchorPoint = Vector2.new(0.5, 0.5)
+	redeem.Position = UDim2.new(1, -50, 0.5, 0)
+	redeem.Size = UDim2.fromOffset(81, 81)
+	redeem.BackgroundTransparency = 1
+	redeem.Image = "rbxassetid://122516863650091"
+	redeem.ZIndex = 35
+	redeem.Parent = codeFrame
+	MenuMotion.button(window, redeem)
+	local codeStatus = label(codesSection, "", UDim2.new(1, -24, 0, 25), UDim2.fromOffset(12, 153), Color3.new(1, 1, 1), 18)
+	codeStatus.ZIndex = 35
+	local function submitCode()
+		if #codeInput.Text == 0 or #codeInput.Text > 32 then
+			codeStatus.Text = "Enter a valid code"
+			return
+		end
+		action:FireServer("RedeemCode", codeInput.Text)
+	end
+	redeem.Activated:Connect(submitCode)
+	codeInput.FocusLost:Connect(function(enterPressed)
+		if enterPressed then submitCode() end
+	end)
+	local codeResponse = action.OnClientEvent:Connect(function(message, _, event)
+		if event == "CodeStatus" then codeStatus.Text = message end
+	end)
+	window.Destroying:Once(function() codeResponse:Disconnect() end)
 	local player = Players.LocalPlayer
 	local function refreshCashOffers()
 		local production = player:GetAttribute("ShardProduction") or 0

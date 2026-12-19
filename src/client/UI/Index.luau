@@ -145,6 +145,7 @@ function Index.create()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "BrainrotIndex"
 	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 1
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = player:WaitForChild("PlayerGui")
 	local root = element("Frame", gui, "Root", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), 1)

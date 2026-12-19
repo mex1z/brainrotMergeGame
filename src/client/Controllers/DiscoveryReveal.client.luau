@@ -40,6 +40,10 @@ end
 
 local function showNext()
 	if showing or CinematicLease.isBusy() then return end
+	if player:GetAttribute("SettingSkipAnimations") and #queue > 0 then
+		table.clear(queue)
+		Notification.show(playerGui, {{text = "A reveal animation was skipped because Skip Animations is on in Settings."}}, 3)
+	end
 	if #queue == 0 then
 		while #notificationQueue > 0 do
 			Notification.show(playerGui, table.remove(notificationQueue, 1), 3)
@@ -235,6 +239,13 @@ local function showNext()
 	shade.Activated:Connect(finish)
 	table.insert(interrupted, player.CharacterRemoving:Connect(finish))
 	table.insert(interrupted, workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(finish))
+	table.insert(interrupted, player:GetAttributeChangedSignal("SettingSkipAnimations"):Connect(function()
+		if player:GetAttribute("SettingSkipAnimations") then
+			finish()
+			Notification.show(playerGui, {{text = "A reveal animation was skipped because Skip Animations is on in Settings."}}, 3)
+			task.defer(showNext)
+		end
+	end))
 	table.insert(interrupted, gui.Destroying:Connect(finish))
 end
 

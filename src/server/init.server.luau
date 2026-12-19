@@ -1,3 +1,4 @@
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -108,6 +109,8 @@ local function renderSlot(session, index)
 	local unit = (if tier then templates else releaseModels)[form.name]:Clone()
 	unit.Name = "Character"
 	unit:SetAttribute("BrainrotTier", tier)
+	local flying = flyingForms[form.name] == true
+	unit:SetAttribute("FlyingIdle", flying)
 	local _, size = unit:GetBoundingBox()
 	local maxSize = if tier == 1 then 5.2 else 5.8
 	unit:ScaleTo(unit:GetScale() * math.min(maxSize / math.max(size.X, size.Y, size.Z), (pad.Size.X - 0.25) / math.max(size.X, size.Z)))
@@ -126,7 +129,9 @@ local function renderSlot(session, index)
 				+ math.abs(frame.UpVector:Dot(up)) * item.Size.Y
 				+ math.abs(frame.LookVector:Dot(up)) * item.Size.Z
 			) / 2
-			lowest = math.min(lowest, height - halfHeight)
+			if form.name ~= "Money Money Puggy" or item.Transparency < 1 then
+				lowest = math.min(lowest, height - halfHeight)
+			end
 			highest = math.max(highest, height + halfHeight)
 		end
 	end
@@ -134,12 +139,13 @@ local function renderSlot(session, index)
 	local centerPart = if form.name == "Money Money Puggy" then unit:FindFirstChild("FakeRootPart") else nil
 	local centerPosition = if centerPart and centerPart:IsA("BasePart") then centerPart.Position else bounds.Position
 	local center = pad.CFrame:PointToObjectSpace(centerPosition)
-	local clearance = if flyingForms[form.name] then 1.5 else (groundedClearances[form.name] or 0.14)
+	local clearance = if flying then 1.5 else (groundedClearances[form.name] or 0.14)
 	local lift = pad.Size.Y / 2 + clearance - lowest
 	local offset = pad.CFrame:VectorToWorldSpace(Vector3.new(-center.X, lift, -center.Z))
 	unit:PivotTo(unit:GetPivot() + offset)
 	addNameplate(unit, pad, highest + lift, form)
 	unit.Parent = pad
+	CollectionService:AddTag(unit, "PlotDisplayBrainrot")
 	session.nextDrop[index] = os.clock() + dropRandom:NextNumber(4.5, 5.5)
 end
 
@@ -564,6 +570,12 @@ local function join(player)
 		stepButtonStates = {},
 	}
 	sessions[player] = session
+	local defaults = {SoundEffects = true, Music = false, ReducedEffects = false, SkipAnimations = false}
+	if type(profile.Data.settings) ~= "table" then profile.Data.settings = {} end
+	for name, default in defaults do
+		if type(profile.Data.settings[name]) ~= "boolean" then profile.Data.settings[name] = default end
+		player:SetAttribute("Setting" .. name, profile.Data.settings[name])
+	end
 	player:SetAttribute("IsAdmin", player.UserId == adminUserId)
 	session.saleClock = 0
 	session.chestRevision = 0
@@ -644,11 +656,85 @@ end
 action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, selection)
 	local session = sessions[player]
 	if not session or not session.profile:IsActive() then return end
+	if command == "SetSetting" then
+		local allowed = {SoundEffects = true, Music = true, ReducedEffects = true, SkipAnimations = true}
+		if type(quantity) ~= "string" or not allowed[quantity] or type(quotedPrice) ~= "boolean" then return end
+		local now = os.clock()
+		if now - (session.lastSettingChange or -math.huge) < 0.1 then return end
+		session.lastSettingChange = now
+		session.profile.Data.settings[quantity] = quotedPrice
+		player:SetAttribute("Setting" .. quantity, quotedPrice)
+		return
+	end
+	if command == "RedeemCode" then
+		local now = os.clock()
+		if now - (session.lastCodeAttempt or -math.huge) < 1 then return end
+		session.lastCodeAttempt = now
+		if type(quantity) ~= "string" or #quantity > 32 then return end
+		if string.upper(string.match(quantity, "^%s*(.-)%s*$")) ~= "RELEASE!" then
+			action:FireClient(player, "Invalid code", false, "CodeStatus", "Error")
+			return
+		end
+		if not session.releaseAllowed then
+			action:FireClient(player, "Release packs are unavailable", false, "CodeStatus", "Error")
+			return
+		end
+		if session.codeSaving then return end
+		local profile = session.profile
+		local codes = profile.Data.redeemedCodes or {}
+		profile.Data.redeemedCodes = codes
+		if codes["BRAINROT!"] and not session.codeAwaiting then
+			action:FireClient(player, "Code already redeemed", false, "CodeStatus", "Error")
+			return
+		end
+		if not codes["BRAINROT!"] then
+			local roll = dropRandom:NextInteger(1, 10000)
+			for index, reward in ReleaseBox.rewards do
+				roll -= reward.weight
+				if roll <= 0 then
+					local inventory = profile.Data.releaseOwned or {}
+					profile.Data.releaseOwned = inventory
+					local key = tostring(index)
+					inventory[key] = (inventory[key] or 0) + 1
+					codes["BRAINROT!"] = index
+					session.codeAwaiting = true
+					break
+				end
+			end
+		end
+		if not codes["BRAINROT!"] then return end
+		session.codeSaving = true
+		profile:Save()
+		local deadline = os.clock() + 15
+		while profile:IsActive() and sessions[player] == session and os.clock() < deadline do
+			local saved = profile.LastSavedData.redeemedCodes
+			if saved and saved["BRAINROT!"] == codes["BRAINROT!"] then
+				session.codeAwaiting = nil
+				session.codeSaving = nil
+				if player.Parent == Players then
+					refreshBackpack(player, session)
+					action:FireClient(player, "Code redeemed!", false, "CodeStatus", "Buy")
+					releaseOpening:FireClient(player, "code:BRAINROT!", {codes["BRAINROT!"]})
+				end
+				return
+			end
+			task.wait(0.25)
+		end
+		session.codeSaving = nil
+		if sessions[player] == session and player.Parent == Players then
+			action:FireClient(player, "Saving reward, try again shortly", false, "CodeStatus", "Error")
+		end
+		return
+	end
 	if command == "Rebirth" then
 		local board = session.board
 		local multiplier = rebirthMultiplier(board)
 		local cost = Board.rebirthCost(multiplier)
 		if quantity == multiplier and cost and board.shards >= cost then
+			local drops = session.shardPhysics.drops
+			for index = #drops, 1, -1 do
+				if not drops[index].chestTier then table.remove(drops, index) end
+			end
 			board.rebirthCount = multiplier
 			board.shards = 0
 			board.queued = 0
@@ -769,10 +855,22 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 		action:FireClient(player, "Wiped " .. target.Name .. "'s progress.", false, "AdminResult")
 		return
 	end
-	if command == "Recycle" then
+	if command == "Recycle" or command == "RecycleWeakest" then
 		local now = os.clock()
 		if now - (session.lastRecycle or -math.huge) < 0.3 then return end
 		session.lastRecycle = now
+		if command == "RecycleWeakest" then
+			local weakestYield = math.huge
+			for index = 1, Board.capacity do
+				local tier = session.board.slots[index]
+				local form = tier and Board.tiers[tier]
+				if form and form.shards < weakestYield then
+					quantity = index
+					quotedPrice = tier
+					weakestYield = form.shards
+				end
+			end
+		end
 		local changed, refund, label = Board.recycle(session.board, quantity, quotedPrice)
 		if not changed then
 			refreshRecycle(player, session)

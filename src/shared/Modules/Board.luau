@@ -35,7 +35,7 @@ for index = 2, #Board.tiers do
 	local previous = Board.tiers[index - 1]
 	local form = Board.tiers[index]
 	form.buyPrice = math.round(previous.buyPrice * Board.mergeSize * mergePriceFactor)
-	form.unlockPrice = previous.buyPrice * 1000
+	form.unlockPrice = previous.buyPrice * (if previous.tier == 1 then 100 else 1000)
 	form.shards = roundedMergeYield(previous.shards)
 end
 Board.chest = { chance = 0.02, pendingLimit = 5, boxes = {} }

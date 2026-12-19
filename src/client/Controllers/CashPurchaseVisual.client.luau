@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Icons = require(script.Parent.Parent.UI:WaitForChild("PackIcons"))
+local Notification = require(script.Parent.Parent.UI:WaitForChild("Notification"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -82,6 +83,12 @@ end
 
 -- // INITIALIZATION // --
 local connection = remote.OnClientEvent:Connect(function(buyerId, plotFrame)
+	if player:GetAttribute("SettingReducedEffects") or player:GetAttribute("SettingSkipAnimations") then
+		if buyerId == player.UserId and player:GetAttribute("SettingSkipAnimations") then
+			Notification.show(playerGui, {{text = "An animation was skipped because Skip Animations is on in Settings."}}, 3)
+		end
+		return
+	end
 	plotRain(plotFrame)
 	if buyerId == player.UserId then screenRain() end
 end)

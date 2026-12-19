@@ -18,10 +18,12 @@ local BuyControl = require(uiModules:WaitForChild("BuyControl"))
 local Index = require(uiModules:WaitForChild("Index"))
 local PackOpening = require(uiModules:WaitForChild("PackOpening"))
 local Shop = require(uiModules:WaitForChild("Shop"))
+local Settings = require(uiModules:WaitForChild("Settings"))
 Index.create()
 local action = shared:WaitForChild("Remotes"):WaitForChild("BoardAction")
 local ui = Hud.create()
 ui.gui.Parent = player:WaitForChild("PlayerGui")
+Settings.create(ui.gui.Parent)
 GameSfx.watchHud(ui.gui.Parent)
 PackOpening.create(ui.gui.Parent)
 task.spawn(Shop.create, ui.gui, ui.shopToggle, ui.backpackToggle, ui.cashPlus)
@@ -42,7 +44,6 @@ local chestTier
 local chestRevision = 0
 local chestErrorSequence = 0
 local recycleAvailable
-local recycleData
 
 local function refresh()
 	local cash = player:GetAttribute("Cash") or 0
@@ -51,6 +52,11 @@ local function refresh()
 	local count = player:GetAttribute("BuyCount" .. quantity) or 0
 	quotedPrice = count * buyTier.buyPrice
 	BuyControl.update(ui.purchase, buyTier, quantity, count, "$" .. Currency.format(quotedPrice), cash >= quotedPrice)
+	if count == 0 and player:GetAttribute("RecycleAvailable") == true then
+		ui.purchase.buy.Active = true
+		ui.purchase.buy.Interactable = true
+		ui.purchase.buy.Selectable = true
+	end
 	ui.purchase.buy:SetAttribute("SuppressTapSound", count > 0 and cash < quotedPrice)
 	ui.cash.Text = "$" .. Currency.format(cash)
 	local chest = chestTier and Board.chest.boxes[chestTier]
@@ -79,33 +85,13 @@ refresh()
 
 local function refreshRecycle()
 	local available = player:GetAttribute("RecycleAvailable") == true
-	local raw = player:GetAttribute("RecycleOptions") or ""
-	if available == recycleAvailable and raw == recycleData then return end
-	recycleAvailable, recycleData = available, raw
-	local options = {}
-	for slotText, tierText in string.gmatch(raw, "(%d+):(%d+)") do
-		local slot, tier = tonumber(slotText), tonumber(tierText)
-		local form = Board.tiers[tier]
-		if form then
-			table.insert(options, {
-				slot = slot,
-				tier = tier,
-				label = form.label,
-				refund = math.max(1, math.floor(form.buyPrice * 0.5)),
-			})
-		end
-	end
-	Hud.updateRecycle(ui.recycle, available, options, tostring(available) .. ":" .. raw)
-	for index, row in ui.recycle.rows do
-		local option = options[index]
-		row.Activated:Connect(function()
-			Hud.selectRecycle(ui.recycle, option)
-		end)
-	end
+	if available == recycleAvailable then return end
+	recycleAvailable = available
+	Hud.updateRecycle(ui.recycle, available)
+	refresh()
 end
 
 player:GetAttributeChangedSignal("RecycleAvailable"):Connect(refreshRecycle)
-player:GetAttributeChangedSignal("RecycleOptions"):Connect(refreshRecycle)
 refreshRecycle()
 
 --[[ Shows the Lucky Box toggle when there are boxes waiting and the panel is closed. ]]
@@ -144,17 +130,13 @@ ui.chest.discard.Activated:Connect(function()
 	if chestCount > 0 then action:FireServer("DiscardChest", chestRevision) end
 end)
 
-ui.recycle.open.Activated:Connect(function()
-	ui.chest.overlay.Visible = false
-	ui.recycle.overlay.Visible = player:GetAttribute("RecycleAvailable") == true
-end)
 ui.recycle.close.Activated:Connect(function()
 	ui.recycle.overlay.Visible = false
 end)
 ui.recycle.confirm.Activated:Connect(function()
-	local option = ui.recycle.selection
-	if option and ui.recycle.confirm.Active then
-		action:FireServer("Recycle", option.slot, option.tier)
+	if player:GetAttribute("RecycleAvailable") == true and ui.recycle.confirm.Interactable then
+		ui.recycle.confirm.Interactable = false
+		action:FireServer("RecycleWeakest")
 	end
 end)
 
@@ -168,12 +150,20 @@ ui.purchase.toggle.Activated:Connect(function()
 	refresh()
 end)
 ui.purchase.buy.Activated:Connect(function()
-	if ui.purchase.buy.Interactable then action:FireServer("Buy", quantity, quotedPrice) end
+	if not ui.purchase.buy.Interactable then return end
+	if (player:GetAttribute("BuyCount" .. quantity) or 0) == 0 and player:GetAttribute("RecycleAvailable") == true then
+		ui.recycle.overlay.Visible = true
+	else
+		action:FireServer("Buy", quantity, quotedPrice)
+	end
 end)
 
 local messageId = 0
 action.OnClientEvent:Connect(function(message, merged, event, cue)
 	if cue then GameSfx.play(cue) end
+	if event == "RecycleStatus" then
+		ui.recycle.confirm.Interactable = player:GetAttribute("RecycleAvailable") == true
+	end
 	if event == "ChestStatus" then
 		chestNotice = message
 		refresh()
