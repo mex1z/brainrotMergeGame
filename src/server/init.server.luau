@@ -14,6 +14,7 @@ local ShopProducts = require(ReplicatedStorage.Shared.Modules.ShopProducts)
 local DailyRewards = require(ReplicatedStorage.Shared.Modules.DailyRewards)
 local Currency = require(ReplicatedStorage.Shared.Modules.Currency)
 local Map = require(script.Systems.TycoonMap)
+local EnvironmentStyle = require(script.Systems.EnvironmentStyle)
 local Passes = require(script.Services.Passes)
 local ShardPhysics = require(script.Systems.ShardPhysics)
 local PlayerData = require(script.Data.PlayerData)
@@ -29,6 +30,8 @@ local tierColors = {
 	Color3.fromRGB(194, 117, 245), Color3.fromRGB(255, 178, 72),
 	Color3.fromRGB(255, 102, 138),
 }
+local brainrotLabelDistance = 36
+local vipBadgeDistance = 42
 local flyingForms = {
 	["Bombombini Gusini"] = true,
 	["Bombardini Tortinii"] = true,
@@ -41,6 +44,7 @@ local groundedClearances = {
 	["Orangutini Ananassini"] = 0.54,
 }
 local plots = Map.load(workspace, Board.capacity, #Board.tiers)
+EnvironmentStyle.apply(workspace, plots)
 for _, plot in plots do
 	Map.updateBuyTier(plot, Board.tiers[1], Board.tiers[2])
 end
@@ -58,14 +62,17 @@ local function addNameplate(unit, pad, height, form)
 	local badge = Instance.new("BillboardGui")
 	badge.Name = "BrainrotNameplate"
 	badge.Adornee = pad
-	badge.StudsOffsetWorldSpace = pad.CFrame.UpVector * height + Vector3.new(0, 1.6, 0)
-	badge.Size = UDim2.fromScale(4.85, 2.55)
-	badge.MaxDistance = 52
-	badge.Parent = unit
+	badge.StudsOffsetWorldSpace = pad.CFrame.UpVector * height + Vector3.new(0, 1.10, 0)
+	badge.Size = UDim2.fromScale(4.75, 1.68)
+	badge.MaxDistance = brainrotLabelDistance
+	badge.AlwaysOnTop = false
+	badge.LightInfluence = 0.08
 
 	local panel = Instance.new("Frame")
 	panel.Size = UDim2.fromScale(1, 1)
-	panel.BackgroundTransparency = 1
+	panel.BackgroundColor3 = Color3.fromRGB(24, 34, 43)
+	panel.BackgroundTransparency = 0.28
+	panel.BorderSizePixel = 0
 	panel.Parent = badge
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0.16, 0)
@@ -85,11 +92,11 @@ local function addNameplate(unit, pad, height, form)
 		label.Parent = panel
 	end
 	local tierColor = tierColors[form.tier] or Color3.new(1, 1, 1)
-	line(form.label, 0.04, 0.24, tierColor)
-	line("TIER " .. form.tier, 0.29, 0.19, tierColor)
-	line(string.rep(utf8.char(0x2605), form.stars), 0.48, 0.24, Color3.fromRGB(255, 200, 89))
+	line(form.label, 0.045, 0.34, tierColor:Lerp(Color3.new(1, 1, 1), 0.16))
+	line("TIER " .. form.tier .. "  " .. string.rep(utf8.char(0x2605), form.stars), 0.395, 0.25, Color3.fromRGB(255, 210, 116))
 	local unitLabel = if form.shards == 1 then " shard" else " shards"
-	line(Currency.format(form.shards) .. unitLabel .. " / " .. Board.dropInterval .. "s", 0.74, 0.21, Color3.fromRGB(218, 250, 149))
+	line(Currency.format(form.shards) .. unitLabel .. " / " .. Board.dropInterval .. "s", 0.665, 0.27, Color3.fromRGB(240, 249, 235))
+	badge.Parent = unit
 end
 
 local function slotForm(session, index)
@@ -430,7 +437,8 @@ local function updateVipBadge(player, session)
 	badge.Size = UDim2.fromOffset(90, 90)
 	badge.StudsOffsetWorldSpace = Vector3.new(0, head.Size.Y / 2 + 1.75, 0)
 	badge.SizeOffset = Vector2.new(0, 0.72)
-	badge.MaxDistance = 60
+	badge.MaxDistance = vipBadgeDistance
+	badge.AlwaysOnTop = false
 	badge.Parent = head
 	local rays = Instance.new("Frame")
 	rays.AnchorPoint = Vector2.new(0.5, 0.5)

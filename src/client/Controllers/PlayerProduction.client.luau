@@ -63,7 +63,8 @@ local function attachDisplay(player, state)
 	badge.Name = "ShardProductionBadge"
 	badge.Size = UDim2.fromOffset(136, 28)
 	badge.StudsOffsetWorldSpace = Vector3.new(0, head.Size.Y / 2 + 1.75, 0)
-	badge.MaxDistance = 72
+	badge.MaxDistance = 42
+	badge.AlwaysOnTop = false
 	badge.LightInfluence = 0
 
 	local label = Instance.new("TextLabel")

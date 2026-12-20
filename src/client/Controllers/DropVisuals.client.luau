@@ -203,12 +203,6 @@ local function renderDrop(visual, playbackTime)
 	if not object.Parent then object.Parent = displayFolder end
 end
 
---[[ Finds the bottom of the model's bounds relative to the pad. ]]
-local function bottomOfBounds(frame, halfSize)
-	return frame.Y - math.abs(frame.RightVector.Y) * halfSize.X
-		- math.abs(frame.UpVector.Y) * halfSize.Y - math.abs(frame.LookVector.Y) * halfSize.Z
-end
-
 --[[ Records the display's resting transform before animation starts. ]]
 local function trackModel(model)
 	if poses[model] or not model:IsA("Model") then return end
@@ -216,17 +210,13 @@ local function trackModel(model)
 	if not pad or not pad:IsA("BasePart") then return end
 	local rest = model:GetPivot()
 	local foot = pad.CFrame * CFrame.new(0, pad.Size.Y * 0.5, 0)
-	local bounds, size = model:GetBoundingBox()
-	local boundsOffset = foot:ToObjectSpace(bounds)
-	local halfSize = size / 2
+	local flying = model:GetAttribute("FlyingIdle") == true
 	local seed = math.floor(pad.Position.X * 13 + pad.Position.Z * 19)
 	poses[model] = {
 		pad = pad, rest = rest, foot = foot, offset = foot:ToObjectSpace(rest),
 		side = if seed % 2 == 0 then 1 else -1,
 		phase = (seed % 113) / 113 * 2 * math.pi,
-		flying = model:GetAttribute("FlyingIdle") == true,
-		boundsOffset = boundsOffset, halfSize = halfSize,
-		restBottom = bottomOfBounds(boundsOffset, halfSize),
+		hoverAxis = if flying then foot:VectorToObjectSpace(Vector3.yAxis) else nil,
 	}
 end
 
@@ -255,14 +245,11 @@ end
 
 --[[ Combines idle and shard-drop motion without moving the pad. ]]
 local function animateModel(model, pose, time, elapsed)
-	local phase = time * (if pose.flying then 2.7 else 2.15) + pose.phase
+	local phase = time * (if pose.hoverAxis then 1.6 else 2.15) + pose.phase
 	local sway = math.sin(phase)
-	if pose.flying then
-		local height = (1 - math.cos(phase)) * 0.24
-		local tilt = CFrame.Angles(math.cos(phase) * 0.065, sway * 0.075, sway * 0.085)
-		local tiltedBottom = bottomOfBounds(tilt * pose.boundsOffset, pose.halfSize)
-		local correction = math.max(0, pose.restBottom - tiltedBottom)
-		model:PivotTo(pose.foot * CFrame.new(0, height + correction, 0) * tilt * pose.offset)
+	if pose.hoverAxis then
+		local turn = CFrame.fromAxisAngle(pose.hoverAxis, sway * 0.055)
+		model:PivotTo(pose.foot * turn * pose.offset)
 	else
 		local shift = if elapsed then math.sin(math.pi * elapsed / dropShiftDuration) ^ 2 * pose.side else 0
 		local slide = CFrame.new(0.035 * sway + 0.025 * shift, 0, 0)

@@ -2,6 +2,8 @@ local Map = {}
 local Currency = require(game:GetService("ReplicatedStorage").Shared.Modules.Currency)
 local SaleSign = require(script.Parent.SaleSign)
 
+local labelDistances = { Action = 40, Catcher = 34, BuyTier = 44, Premium = 28 }
+
 function Map.part(parent, name, size, cf, color)
 	local part = Instance.new("Part")
 	part.Name = name
@@ -13,14 +15,14 @@ function Map.part(parent, name, size, cf, color)
 	return part
 end
 
-local function label(part, name, value)
+--[[ Makes a nearby plot control or status readable in the world. ]]
+local function label(part, name, value, maxDistance)
 	local gui = part:FindFirstChild(name)
 	if not gui then
 		gui = Instance.new("BillboardGui")
 		gui.Name = name
 		gui.Size = UDim2.fromOffset(165, 30)
 		gui.StudsOffsetWorldSpace = Vector3.new(0, 3, 0)
-		gui.MaxDistance = 55
 		gui.Parent = part
 		local text = Instance.new("TextLabel")
 		text.Size = UDim2.fromScale(1, 1)
@@ -28,11 +30,16 @@ local function label(part, name, value)
 		text.Font = Enum.Font.GothamBold
 		text.TextSize = 16
 		text.TextColor3 = Color3.new(1, 1, 1)
-		text.TextStrokeTransparency = 0.2
 		text.Parent = gui
 	end
-	gui.TextLabel.Text = value
-	return gui.TextLabel
+	gui.MaxDistance = maxDistance
+	gui.AlwaysOnTop = false
+	gui.LightInfluence = 0.08
+	local text = gui.TextLabel
+	text.TextStrokeColor3 = Color3.fromRGB(18, 28, 36)
+	text.TextStrokeTransparency = 0.12
+	text.Text = value
+	return text
 end
 
 local buttonNames = { ["Really red"] = "Sell", ["Lime green"] = "Claim", ["Pastel blue-green"] = "Upgrades" }
@@ -125,7 +132,7 @@ function Map.load(world, capacity, maxTier)
 		end)
 		for k,p in plot.pads do p.Name = string.format("BrainrotPad%02d",k) end
 		tray.Name = "ShardCatcher"
-		plot.catcherStatus = label(tray, "CatcherStatus", "Collect shards to resume")
+		plot.catcherStatus = label(tray, "CatcherStatus", "Collect shards to resume", labelDistances.Catcher)
 		plot.catcherStatus.Visible = false
 		-- Two feeder pieces are stacked on the third row in the original build.
 		for j,p in plot.sides do
@@ -194,7 +201,7 @@ function Map.load(world, capacity, maxTier)
 			end
 			local cap = button["Meshes/Button2"]
 			plot[string.lower(role)] = cap
-			local actionLabel = label(cap, "ActionLabel", role)
+			local actionLabel = label(cap, "ActionLabel", role, labelDistances.Action)
 			if role == "Claim" then actionLabel.Parent.StudsOffsetWorldSpace = Vector3.new(0, 0.95, 0) end
 		end
 		local merge = model:FindFirstChild("MergeButton")
@@ -213,7 +220,7 @@ function Map.load(world, capacity, maxTier)
 			merge.Parent = model
 		end
 		plot.merge = merge["Meshes/Button2"]
-		label(plot.merge,"ActionLabel","Merge")
+		label(plot.merge, "ActionLabel", "Merge", labelDistances.Action)
 		Map.updateMerge(plot, {}, maxTier)
 		local tierButton = model:FindFirstChild("BuyTierButton")
 		if not tierButton then
@@ -228,7 +235,7 @@ function Map.load(world, capacity, maxTier)
 		end
 		plot.buyTierButton = tierButton["Meshes/Button2"]
 		plot.buyTierButton.Color = Color3.fromRGB(40, 222, 218)
-		plot.buyTierLabel = label(plot.buyTierButton, "BuyTierLabel", "")
+		plot.buyTierLabel = label(plot.buyTierButton, "BuyTierLabel", "", labelDistances.BuyTier)
 		plot.buyTierLabel.TextColor3 = Color3.fromRGB(157, 255, 245)
 		plot.buyTierLabel.TextScaled = true
 		local textLimit = plot.buyTierLabel:FindFirstChildOfClass("UITextSizeConstraint") or Instance.new("UITextSizeConstraint")
@@ -253,7 +260,7 @@ function Map.load(world, capacity, maxTier)
 			local cap = button["Meshes/Button2"]
 			cap.Color = Color3.fromRGB(255, 195, 55)
 			plot[config.role] = cap
-			plot[config.role .. "Label"] = label(cap, "ActionLabel", config.text)
+			plot[config.role .. "Label"] = label(cap, "ActionLabel", config.text, labelDistances.Premium)
 			plot[config.role .. "Label"].TextWrapped = true
 			plot[config.role .. "Label"].Parent.Size = UDim2.fromOffset(165, 52)
 			if config.role == "AutoClaim" then
