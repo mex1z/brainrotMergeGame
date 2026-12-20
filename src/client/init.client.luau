@@ -14,16 +14,21 @@ local Board = require(modules:WaitForChild("Board"))
 local Currency = require(modules:WaitForChild("Currency"))
 local Hud = require(uiModules:WaitForChild("Hud"))
 local GameSfx = require(uiModules:WaitForChild("GameSfx"))
+local MergeVisuals = require(script:WaitForChild("Controllers"):WaitForChild("MergeVisuals"))
 local BuyControl = require(uiModules:WaitForChild("BuyControl"))
 local Index = require(uiModules:WaitForChild("Index"))
 local PackOpening = require(uiModules:WaitForChild("PackOpening"))
 local Shop = require(uiModules:WaitForChild("Shop"))
 local Settings = require(uiModules:WaitForChild("Settings"))
+local DailyRewardsWindow = require(uiModules:WaitForChild("DailyRewardsWindow"))
+local AfkRewardsWindow = require(uiModules:WaitForChild("AfkRewardsWindow"))
 Index.create()
 local action = shared:WaitForChild("Remotes"):WaitForChild("BoardAction")
 local ui = Hud.create()
 ui.gui.Parent = player:WaitForChild("PlayerGui")
 Settings.create(ui.gui.Parent)
+DailyRewardsWindow.create(ui.gui.Parent)
+AfkRewardsWindow.create(ui.gui.Parent)
 GameSfx.watchHud(ui.gui.Parent)
 PackOpening.create(ui.gui.Parent)
 task.spawn(Shop.create, ui.gui, ui.shopToggle, ui.backpackToggle, ui.cashPlus)
@@ -159,8 +164,9 @@ ui.purchase.buy.Activated:Connect(function()
 end)
 
 local messageId = 0
-action.OnClientEvent:Connect(function(message, merged, event, cue)
+action.OnClientEvent:Connect(function(message, merged, event, cue, mergeEffects)
 	if cue then GameSfx.play(cue) end
+	if mergeEffects then MergeVisuals.play(mergeEffects) end
 	if event == "RecycleStatus" then
 		ui.recycle.confirm.Interactable = player:GetAttribute("RecycleAvailable") == true
 	end

@@ -9,7 +9,12 @@ local MenuWindows = require(script.Parent.MenuWindows)
 
 local Settings = {}
 local studTexture = "rbxassetid://90209837303824"
+local gearImage = "rbxassetid://87964594138126"
+local headerGradient = "rbxassetid://135179663898005"
+local closeGradient = "rbxassetid://116539994634771"
 local designSize = Vector2.new(969, 606)
+local designViewport = Vector2.new(1669, 1080)
+local windowPosition = UDim2.fromScale(0.5, 487 / 1080)
 local definitions = {
 	{name = "SoundEffects", title = "SOUND EFFECTS"},
 	{name = "Music", title = "MUSIC"},
@@ -18,26 +23,41 @@ local definitions = {
 }
 
 -- // FUNCTIONS // --
---[[ Adds the shared studded texture and outline to a surface. ]]
-local function decorate(surface, color, transparency)
-	surface.BackgroundColor3 = color
-	surface.BackgroundTransparency = transparency or 0
+--[[ Adds a black edge to a settings surface. ]]
+local function outline(surface, thickness)
 	surface.BorderSizePixel = 0
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Color = Color3.new(0, 0, 0)
-	stroke.Thickness = 4
+	stroke.Thickness = thickness
 	stroke.Parent = surface
+end
+
+--[[ Adds the design's translucent stud layer. ]]
+local function addStuds(surface, tileSize)
 	local studs = Instance.new("ImageLabel")
 	studs.Name = "Studs"
 	studs.BackgroundTransparency = 1
 	studs.Size = UDim2.fromScale(1, 1)
 	studs.Image = studTexture
-	studs.ImageTransparency = 0.65
+	studs.ImageTransparency = 0.5
 	studs.ScaleType = Enum.ScaleType.Tile
-	studs.TileSize = UDim2.fromOffset(90, 90)
+	studs.TileSize = UDim2.fromOffset(tileSize, tileSize)
 	studs.ZIndex = surface.ZIndex + 1
 	studs.Parent = surface
+end
+
+--[[ Places a design asset within the settings layout. ]]
+local function image(parent, name, asset, position, size)
+	local item = Instance.new("ImageLabel")
+	item.Name = name
+	item.BackgroundTransparency = 1
+	item.Image = asset
+	item.Position = position
+	item.Size = size
+	item.ZIndex = parent.ZIndex + 1
+	item.Parent = parent
+	return item
 end
 
 --[[ Creates an outlined label for the settings panel. ]]
@@ -49,6 +69,8 @@ local function label(parent, value, position, size, font, maxSize)
 	item.Font = font
 	item.Text = value
 	item.TextColor3 = Color3.new(1, 1, 1)
+	item.TextXAlignment = Enum.TextXAlignment.Center
+	item.TextYAlignment = Enum.TextYAlignment.Center
 	item.TextScaled = true
 	item.ZIndex = parent.ZIndex + 2
 	item.Parent = parent
@@ -131,87 +153,116 @@ function Settings.create(playerGui)
 	local toggle = Instance.new("TextButton")
 	toggle.Name = "SettingsToggle"
 	toggle.AnchorPoint = Vector2.new(1, 0)
-	toggle.Position = UDim2.new(1, -58, 0, 6)
+	toggle.Position = UDim2.new(1, -10, 0, 8)
 	toggle.Size = UDim2.fromOffset(36, 36)
-	toggle.BackgroundColor3 = Color3.fromRGB(25, 27, 32)
-	toggle.BackgroundTransparency = 0.15
+	toggle.BackgroundTransparency = 1
+	toggle.BorderSizePixel = 0
 	toggle.Text = ""
 	toggle.AutoButtonColor = false
 	toggle.Parent = root
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = toggle
-	local gear = label(toggle, "⚙", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Enum.Font.GothamBold, 29)
-	gear.UIStroke.Enabled = false
+	local gear = image(toggle, "Gear", gearImage, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
+	gear.ScaleType = Enum.ScaleType.Fit
 	local window = Instance.new("Frame")
 	window.Name = "SettingsWindow"
 	window.AnchorPoint = Vector2.new(0.5, 0.5)
-	window.Position = UDim2.fromScale(0.5, 0.5)
+	window.Position = windowPosition
 	window.Size = UDim2.fromOffset(designSize.X, designSize.Y)
 	window.BackgroundTransparency = 1
 	window.Visible = false
 	window.ZIndex = 30
 	window.Parent = root
 	MenuWindows.register(window)
-	MenuMotion.entrance(window)
+	MenuMotion.entrance(window, windowPosition)
 	local scale = Instance.new("UIScale")
 	scale.Parent = window
 	local function fit()
 		local viewport = root.AbsoluteSize
-		local width = if viewport.X < viewport.Y then 0.93 else 0.80
-		scale.Scale = math.max(0.01, math.min(viewport.X * width / designSize.X, viewport.Y * 0.72 / designSize.Y))
+		local size = if viewport.X < viewport.Y then Vector2.new(designSize.X / 0.93, designSize.Y / 0.72) else designViewport
+		scale.Scale = math.max(0.01, math.min(viewport.X / size.X, viewport.Y / size.Y))
 	end
 	local resized = root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
+	local backing = Instance.new("Frame")
+	backing.Name = "PanelTint"
+	backing.Size = UDim2.fromScale(1, 1)
+	backing.BackgroundColor3 = Color3.new(0, 0, 0)
+	backing.BackgroundTransparency = 1 - 77 / 255
+	backing.BorderSizePixel = 0
+	backing.ZIndex = 30
+	backing.Parent = window
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.Position = UDim2.fromOffset(3, 3)
-	header.Size = UDim2.fromOffset(874, 92)
+	header.Size = UDim2.fromOffset(876, 98)
+	header.BackgroundColor3 = Color3.fromRGB(142, 142, 142)
+	header.BackgroundTransparency = 1 - 166 / 255
 	header.ZIndex = 32
 	header.Parent = window
-	decorate(header, Color3.fromRGB(125, 125, 125))
-	local headerGear = label(header, "⚙", UDim2.fromOffset(8, -5), UDim2.fromOffset(100, 100), Enum.Font.GothamBold, 76)
+	outline(header, 6)
+	local headerFace = image(header, "Gradient", headerGradient, UDim2.fromOffset(0, 0), UDim2.fromOffset(876, 90))
+	outline(headerFace, 2)
+	addStuds(headerFace, 90)
+	local headerGear = image(header, "Gear", gearImage, UDim2.fromOffset(-13, -33), UDim2.fromOffset(138, 138))
+	headerGear.ZIndex = 35
+	headerGear.ScaleType = Enum.ScaleType.Fit
 	MenuMotion.icon(window, headerGear, headerGear)
-	local title = label(header, "SETTINGS", UDim2.fromOffset(125, 3), UDim2.fromOffset(610, 84), Enum.Font.Arcade, 86)
-	title.TextXAlignment = Enum.TextXAlignment.Left
+	local title = label(header, "SETTINGS", UDim2.fromOffset(108, 13), UDim2.fromOffset(468, 64), Enum.Font.Arcade, 80)
+	title.TextScaled = false
+	title.TextSize = 88
+	title.ZIndex = 35
 	local close = Instance.new("TextButton")
 	close.Name = "Close"
-	close.Position = UDim2.fromOffset(883, 3)
-	close.Size = UDim2.fromOffset(82, 92)
+	close.Position = UDim2.fromOffset(883, 0)
+	close.Size = UDim2.fromOffset(82, 98)
+	close.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+	close.BackgroundTransparency = 1 - 166 / 255
 	close.Text = ""
 	close.ZIndex = 34
 	close.Parent = window
-	decorate(close, Color3.fromRGB(230, 52, 43))
+	outline(close, 6)
+	local closeFace = image(close, "Gradient", closeGradient, UDim2.fromOffset(0, 0), UDim2.fromOffset(82, 90))
+	outline(closeFace, 2)
+	addStuds(closeFace, 90)
 	Icons.close(close)
 	close.CloseIcon.Size = UDim2.fromOffset(57, 57)
-	close.CloseIcon.ZIndex = 36
+	close.CloseIcon.Position = UDim2.fromOffset(40.5, 44.5)
+	close.CloseIcon.ZIndex = 37
 	MenuMotion.icon(window, close, close.CloseIcon)
 	close.Activated:Connect(function() window.Visible = false end)
 	local body = Instance.new("Frame")
 	body.Name = "Body"
-	body.Position = UDim2.fromOffset(3, 109)
-	body.Size = UDim2.fromOffset(963, 494)
+	body.Position = UDim2.fromOffset(0, 106)
+	body.Size = UDim2.fromOffset(969, 500)
+	body.BackgroundTransparency = 1
 	body.ZIndex = 31
 	body.Parent = window
-	decorate(body, Color3.fromRGB(19, 20, 25), 0.2)
+	outline(body, 6)
 	for index, definition in definitions do
-		local y = 28 + (index - 1) * 112
-		local name = label(body, definition.title, UDim2.fromOffset(44, y), UDim2.fromOffset(640, 76), Enum.Font.LuckiestGuy, 53)
-		name.TextXAlignment = Enum.TextXAlignment.Left
+		local y = 33 + (index - 1) * 92
+		label(body, definition.title, UDim2.fromOffset(46, y), UDim2.fromOffset(566, 68), Enum.Font.LuckiestGuy, 64)
 		local button = Instance.new("TextButton")
 		button.Name = definition.name
-		button.Position = UDim2.fromOffset(735, y + 8)
+		button.Position = UDim2.fromOffset(686, y + 5.5)
 		button.Size = UDim2.fromOffset(169, 57)
+		button.BackgroundColor3 = Color3.fromRGB(17, 0, 255)
+		button.BackgroundTransparency = 1 - 166 / 255
 		button.Text = ""
 		button.AutoButtonColor = false
 		button.ZIndex = 34
 		button.Parent = body
-		decorate(button, Color3.fromRGB(64, 210, 72))
-		local text = label(button, "", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Enum.Font.LuckiestGuy, 44)
+		outline(button, 3)
+		local face = Instance.new("Frame")
+		face.Name = "Face"
+		face.Size = UDim2.fromScale(1, 1)
+		face.BackgroundTransparency = 1 - 247 / 255
+		face.ZIndex = button.ZIndex + 1
+		face.Parent = button
+		outline(face, 2)
+		addStuds(face, 57)
+		local text = label(face, "", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Enum.Font.LuckiestGuy, 34)
 		local function refresh()
 			local enabled = player:GetAttribute("Setting" .. definition.name)
 			if enabled == nil then enabled = definition.name == "SoundEffects" end
-			button.BackgroundColor3 = if enabled then Color3.fromRGB(66, 218, 79) else Color3.fromRGB(230, 53, 48)
+			face.BackgroundColor3 = if enabled then Color3.fromRGB(21, 255, 0) else Color3.fromRGB(255, 0, 0)
 			text.Text = if enabled then "ON" else "OFF"
 		end
 		local changed = player:GetAttributeChangedSignal("Setting" .. definition.name):Connect(refresh)
@@ -225,11 +276,9 @@ function Settings.create(playerGui)
 	end
 	local spin
 	toggle.MouseEnter:Connect(function()
-		TweenService:Create(toggle, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(50, 52, 58)}):Play()
 		TweenService:Create(gear, TweenInfo.new(0.18, Enum.EasingStyle.Back), {Rotation = 12}):Play()
 	end)
 	toggle.MouseLeave:Connect(function()
-		TweenService:Create(toggle, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(25, 27, 32)}):Play()
 		if not spin then TweenService:Create(gear, TweenInfo.new(0.18), {Rotation = 0}):Play() end
 	end)
 	toggle.Activated:Connect(function()

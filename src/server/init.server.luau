@@ -11,11 +11,15 @@ local Board = require(ReplicatedStorage.Shared.Modules.Board)
 local ReleaseBox = require(ReplicatedStorage.Shared.Modules.ReleaseBox)
 local releaseModels = ReplicatedStorage:WaitForChild("ReleaseModels")
 local ShopProducts = require(ReplicatedStorage.Shared.Modules.ShopProducts)
+local DailyRewards = require(ReplicatedStorage.Shared.Modules.DailyRewards)
 local Currency = require(ReplicatedStorage.Shared.Modules.Currency)
 local Map = require(script.Systems.TycoonMap)
 local Passes = require(script.Services.Passes)
 local ShardPhysics = require(script.Systems.ShardPhysics)
 local PlayerData = require(script.Data.PlayerData)
+local AfkRewardService = require(script.Services.AfkRewardService)
+local DailyRewardService = require(script.Services.DailyRewardService)
+local ReleaseRewardService = require(script.Services.ReleaseRewardService)
 local templates = ServerStorage:WaitForChild("Characters")
 local sessions = {}
 local loading = {}
@@ -46,6 +50,8 @@ local dropVisuals = remotes.DropVisuals
 local cashPurchaseVisual = remotes.CashPurchaseVisual
 local action = remotes.BoardAction
 local releaseOpening = remotes.ReleaseOpening
+local dailyRewardsRemote = remotes.DailyRewards
+local afkRewardsRemote = remotes.AfkRewards
 local dropSources = {}
 
 local function addNameplate(unit, pad, height, form)
@@ -149,6 +155,29 @@ local function renderSlot(session, index)
 	session.nextDrop[index] = os.clock() + dropRandom:NextNumber(4.5, 5.5)
 end
 
+--[[ Sends a compact visual summary of a successful merge to its owner. ]]
+local function playMergeEffects(player, session, mergeOrigins)
+	local effects = {}
+	for index, pad in session.plot.pads do
+		local origins = mergeOrigins[index]
+		if type(origins) ~= "table" then continue end
+		local from = {}
+		for _, origin in origins do
+			local source = session.plot.pads[origin]
+			table.insert(from, source.Position + source.CFrame.UpVector * (source.Size.Y / 2 + 1.4))
+		end
+		local tier = Board.tiers[session.board.slots[index]].tier
+		table.insert(effects, {
+			from = from,
+			position = pad.Position + pad.CFrame.UpVector * (pad.Size.Y / 2 + 0.12),
+			color = tierColors[tier],
+			model = pad:FindFirstChild("Character"),
+		})
+		if #effects >= 2 then break end
+	end
+	action:FireClient(player, nil, false, nil, "Merge", effects)
+end
+
 local function dropShard(session, index)
 	local tier = slotForm(session, index)
 	if not tier then return false end
@@ -229,16 +258,10 @@ local function refreshSale(player, session)
 	refreshRecycle(player, session)
 end
 
---[[ Calculates the player's permanent rebirth bonus. ]]
-local function rebirthMultiplier(board)
-	local count = board.rebirthCount or (if board.reborn then 1 else 0)
-	return count + 1
-end
-
 --[[ Calculates the cash multiplier used for shard sales and cash offers. ]]
 local function sellMultiplier(session)
 	local pass = Passes.multipliers[session.multiplierLevel]
-	return (if pass then pass.multiplier else 1) * (if session.vip then 2 else 1) * rebirthMultiplier(session.board)
+	return (if pass then pass.multiplier else 1) * (if session.vip then 2 else 1) * Board.rebirthMultiplier(session.board)
 end
 
 local function shardProduction(player, board)
@@ -360,22 +383,7 @@ MarketplaceService.ProcessReceipt = function(receipt)
 	if not receipts[receipt.PurchaseId] then
 		local result = true
 		if rolls then
-			local inventory = profile.Data.releaseOwned or {}
-			profile.Data.releaseOwned = inventory
-			local rewards = table.create(rolls)
-			for _ = 1, rolls do
-				local roll = dropRandom:NextInteger(1, 10000)
-				for index, reward in ReleaseBox.rewards do
-					roll -= reward.weight
-					if roll <= 0 then
-						local key = tostring(index)
-						inventory[key] = (inventory[key] or 0) + 1
-						table.insert(rewards, index)
-						break
-					end
-				end
-			end
-			result = rewards
+			result = ReleaseRewardService.grant(profile.Data, rolls)
 			refreshBackpack(player, session)
 		else
 			local production = shardProduction(player, session.board)
@@ -420,7 +428,8 @@ local function updateVipBadge(player, session)
 	local badge = Instance.new("BillboardGui")
 	badge.Name = "VipBadge"
 	badge.Size = UDim2.fromOffset(90, 90)
-	badge.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+	badge.StudsOffsetWorldSpace = Vector3.new(0, head.Size.Y / 2 + 1.75, 0)
+	badge.SizeOffset = Vector2.new(0, 0.72)
 	badge.MaxDistance = 60
 	badge.Parent = head
 	local rays = Instance.new("Frame")
@@ -538,6 +547,59 @@ end)
 
 local adminUserId = 2470464591
 
+--[[ Sends the player's current daily reward availability. ]]
+--[[ Publishes an award after its balance and notice have been saved together. ]]
+local function showSavedAfkReward(player, session, savedData)
+	local notice = session.profile.Data.afkRewards.notice
+	local saved = savedData and savedData.afkRewards and savedData.afkRewards.notice
+	if sessions[player] == session and notice and saved and saved.id == notice.id then
+		player:SetAttribute("AfkRewardNotice", HttpService:JSONEncode(saved))
+	end
+end
+
+--[[ Updates eligibility using the production measured by the server. ]]
+local function checkpointAfk(player, session, idle)
+	AfkRewardService.checkpoint(session.profile.Data, os.time(), player:GetAttribute("ShardProduction") or 0, idle)
+end
+
+--[[ Settles an absence and refreshes the player's shard balance. ]]
+local function resumeAfk(player, session, rejoining)
+	local profile = session.profile
+	local production = player:GetAttribute("ShardProduction") or 0
+	local amount = AfkRewardService.resume(profile.Data, os.time(), production, HttpService:GenerateGUID(false), rejoining)
+	if amount > 0 then
+		refreshSale(player, session)
+		profile:Save()
+	else
+		showSavedAfkReward(player, session, profile.LastSavedData)
+	end
+end
+
+--[[ Records activity and closes any ongoing absence. ]]
+local function markAfkActive(player, session, now)
+	session.afkLastActivity = now
+	if session.profile.Data.afkRewards.idle then
+		resumeAfk(player, session, false)
+	end
+end
+
+--[[ Checks for movement and advances the current eligibility interval. ]]
+local function updateAfk(player, session, now, position)
+	if now < session.afkNextCheck then return end
+	session.afkNextCheck = now + 1
+	if position and (not session.afkPosition or (session.afkPosition - position).Magnitude >= 1) then
+		session.afkPosition = position
+		markAfkActive(player, session, now)
+	end
+	checkpointAfk(player, session, now - session.afkLastActivity >= AfkRewardService.idleDelay)
+end
+
+local function sendDailyRewardStatus(player, session)
+	local status = DailyRewards.status(session.profile.Data.dailyRewards, os.time())
+	status.saving = session.dailyPending ~= nil
+	dailyRewardsRemote:FireClient(player, "Status", status)
+end
+
 local function join(player)
 	if sessions[player] or loading[player] then return end
 	loading[player] = true
@@ -568,8 +630,12 @@ local function join(player)
 		lastBuy = -math.huge, lastUpgrade = -math.huge, onMerge = false,
 		nextClaimAt = 0,
 		stepButtonStates = {},
+		afkLastActivity = os.clock(),
+		afkNextCheck = 0,
+		afkLastMessage = -math.huge,
 	}
 	sessions[player] = session
+	sendDailyRewardStatus(player, session)
 	local defaults = {SoundEffects = true, Music = false, ReducedEffects = false, SkipAnimations = false}
 	if type(profile.Data.settings) ~= "table" then profile.Data.settings = {} end
 	for name, default in defaults do
@@ -628,10 +694,19 @@ local function join(player)
 	player:SetAttribute("Cash", session.board.cash)
 	player:SetAttribute("Shards", session.board.shards)
 	player:SetAttribute("PlotName", plot.vacantLabel)
-	player:SetAttribute("RebirthMultiplier", rebirthMultiplier(session.board))
+	player:SetAttribute("RebirthMultiplier", Board.rebirthMultiplier(session.board))
 	player:SetAttribute("BuyTier", session.board.buyTier)
 	player:SetAttribute("ChestQueue", "0:" .. table.concat(session.board.chests, ","))
 	refreshBuyQuotes(player, session.board)
+	session.afkSaveConnection = profile.OnSave:Connect(function()
+		if sessions[player] == session then
+			checkpointAfk(player, session, profile.Data.afkRewards.idle)
+		end
+	end)
+	session.afkSavedConnection = profile.OnAfterSave:Connect(function(savedData)
+		showSavedAfkReward(player, session, savedData)
+	end)
+	resumeAfk(player, session, true)
 
 	local function placeCharacter(character)
 		if not character:WaitForChild("HumanoidRootPart", 10) then return end
@@ -652,6 +727,68 @@ local function join(player)
 	session.characterConnection = player.CharacterAdded:Connect(placeCharacter)
 	if player.Character then task.defer(placeCharacter, player.Character) end
 end
+
+dailyRewardsRemote.OnServerEvent:Connect(function(player, command)
+	local session = sessions[player]
+	if not session or not session.profile:IsActive() or type(command) ~= "string" then return end
+	local now = os.clock()
+	if now - (session.lastDailyRequest or -math.huge) < 0.5 then return end
+	session.lastDailyRequest = now
+	if command == "GetStatus" then
+		sendDailyRewardStatus(player, session)
+		return
+	end
+	if command ~= "Claim" or session.dailySaving then return end
+	local profile = session.profile
+	if not session.dailyPending then
+		local claimId = HttpService:GenerateGUID(false)
+		local reward, message = DailyRewardService.claim(profile.Data, os.time(), claimId)
+		if not reward then
+			dailyRewardsRemote:FireClient(player, "Error", message)
+			sendDailyRewardStatus(player, session)
+			return
+		end
+		session.dailyPending = {id = claimId, reward = reward}
+		local backpackChanged = #reward.packs > 0
+		for _, item in reward.rewards do
+			if item.kind == "Exclusive" then backpackChanged = true end
+			if item.kind == "Rebirth" and item.amount > 0 then
+				player:SetAttribute("RebirthMultiplier", Board.rebirthMultiplier(session.board))
+				updatePassLabels(session)
+			end
+		end
+		if backpackChanged then refreshBackpack(player, session) end
+		refreshSale(player, session)
+		refreshBuyQuotes(player, session.board)
+	end
+	local pending = session.dailyPending
+	session.dailySaving = true
+	local ok = pcall(function() profile:Save() end)
+	if ok then
+		local deadline = os.clock() + 15
+		while profile:IsActive() and sessions[player] == session and os.clock() < deadline do
+			local saved = profile.LastSavedData.dailyRewards
+			if saved and saved.claimId == pending.id then
+				session.dailyPending = nil
+				session.dailySaving = nil
+				if player.Parent == Players then
+					dailyRewardsRemote:FireClient(player, "Claimed", pending.reward)
+					sendDailyRewardStatus(player, session)
+					for index, results in pending.reward.packs do
+						releaseOpening:FireClient(player, "daily:" .. pending.id .. ":" .. index, results)
+					end
+				end
+				return
+			end
+			task.wait(0.25)
+		end
+	end
+	if sessions[player] == session and profile:IsActive() then
+		session.dailySaving = nil
+		dailyRewardsRemote:FireClient(player, "Error", "Saving your reward, please try again shortly")
+		sendDailyRewardStatus(player, session)
+	end
+end)
 
 action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, selection)
 	local session = sessions[player]
@@ -728,7 +865,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 	end
 	if command == "Rebirth" then
 		local board = session.board
-		local multiplier = rebirthMultiplier(board)
+		local multiplier = Board.rebirthMultiplier(board)
 		local cost = Board.rebirthCost(multiplier)
 		if quantity == multiplier and cost and board.shards >= cost then
 			local drops = session.shardPhysics.drops
@@ -749,11 +886,11 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 			Map.updateMerge(session.plot, board.slots, #Board.tiers)
 			Map.updateBuyTier(session.plot, Board.tiers[1], Board.tiers[2])
 			player:SetAttribute("BuyTier", board.buyTier)
-			player:SetAttribute("RebirthMultiplier", rebirthMultiplier(board))
+			player:SetAttribute("RebirthMultiplier", Board.rebirthMultiplier(board))
 			updatePassLabels(session)
 			refreshSale(player, session)
 			refreshBuyQuotes(player, board)
-			action:FireClient(player, "Rebirth unlocked! " .. rebirthMultiplier(board) .. "x cash from shard sales.", false, nil, "Upgrade")
+			action:FireClient(player, "Rebirth unlocked! " .. Board.rebirthMultiplier(board) .. "x cash from shard sales.", false, nil, "Upgrade")
 		end
 		return
 	end
@@ -830,7 +967,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 		end
 		targetSession.board = Board.new()
 		targetSession.profile.Data.board = targetSession.board
-		target:SetAttribute("RebirthMultiplier", rebirthMultiplier(targetSession.board))
+		target:SetAttribute("RebirthMultiplier", Board.rebirthMultiplier(targetSession.board))
 		updatePassLabels(targetSession)
 		targetSession.profile.Data.releaseEquipment = {}
 		targetSession.shardPhysics.drops = {}
@@ -916,16 +1053,17 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 	end
 	if command ~= "Buy" or os.clock() - session.lastBuy < 0.15 then return end
 	session.lastBuy = os.clock()
-	local changed, message, merged = Board.buy(session.board, quantity, quotedPrice)
+	local changed, message, merged, mergeOrigins = Board.buy(session.board, quantity, quotedPrice)
 	if changed then
 		for _, index in changed do renderSlot(session, index) end
+		if merged then playMergeEffects(player, session, mergeOrigins) end
 		refreshIndex(player, session.board)
 		Map.updateMerge(session.plot, session.board.slots, #Board.tiers)
 		player:SetAttribute("Cash", session.board.cash)
 		refreshBuyQuotes(player, session.board)
 		refreshRecycle(player, session)
 	end
-	action:FireClient(player, message, merged, nil, if not changed then "Error" elseif merged then "Merge" else "Buy")
+	action:FireClient(player, message, merged, nil, if not changed then "Error" elseif not merged then "Buy" else nil)
 end)
 
 local function isOnButton(position, button)
@@ -979,15 +1117,16 @@ local function updateInteractions(player, session, position)
 		local onButton = position ~= nil and isOnButton(position, button)
 		if onButton and not session.stepButtonStates[button] then
 			animateButtonStep(button)
-			action:FireClient(player, nil, false, nil, "Step")
+			if button ~= session.plot.merge then action:FireClient(player, nil, false, nil, "Step") end
 		end
 		session.stepButtonStates[button] = onButton
 	end
 	local onMerge = position ~= nil and isOnButton(position, session.plot.merge)
 	if onMerge and not session.onMerge then
-		local changed, count = Board.mergeAll(session.board)
+		local changed, count, mergeOrigins = Board.mergeAll(session.board)
 		for index in changed do renderSlot(session, index) end
 		if count > 0 then
+			playMergeEffects(player, session, mergeOrigins)
 			refreshIndex(player, session.board)
 			refreshBuyQuotes(player, session.board)
 			Map.updateMerge(session.plot, session.board.slots, #Board.tiers)
@@ -995,7 +1134,7 @@ local function updateInteractions(player, session, position)
 		local message = if count == 1 then "Merged 1 group!"
 			elseif count > 1 then "Merged " .. count .. " groups!"
 			else "You need 3 matching units to merge"
-		action:FireClient(player, message, count > 0, nil, if count > 0 then "Merge" else "Error")
+		action:FireClient(player, message, count > 0, nil, if count == 0 then "Error" else nil)
 	end
 	session.onMerge = onMerge
 	local sell = position and isOnButton(position,session.plot.sell)
@@ -1038,9 +1177,29 @@ local function updateInteractions(player, session, position)
 	session.onMultiplier = multiplier
 end
 
+afkRewardsRemote.OnServerEvent:Connect(function(player, command, noticeId)
+	local session = sessions[player]
+	if not session or not session.profile:IsActive() then return end
+	local now = os.clock()
+	if command == "Activity" and noticeId == nil and now - session.afkLastMessage >= 1 then
+		session.afkLastMessage = now
+		markAfkActive(player, session, now)
+	elseif command == "Dismiss" and type(noticeId) == "string" and #noticeId == 36 then
+		local state = session.profile.Data.afkRewards
+		local visibleNotice = player:GetAttribute("AfkRewardNotice")
+		if state.notice and state.notice.id == noticeId and visibleNotice then
+			state.notice = nil
+			player:SetAttribute("AfkRewardNotice", nil)
+		end
+	end
+end)
+
 Players.PlayerRemoving:Connect(function(player)
 	local session = sessions[player]
 	if not session then return end
+	checkpointAfk(player, session, session.profile.Data.afkRewards.idle)
+	session.afkSaveConnection:Disconnect()
+	session.afkSavedConnection:Disconnect()
 	sessions[player] = nil
 	PlayerData.release(player, session.profile)
 	session.characterConnection:Disconnect()
@@ -1088,6 +1247,7 @@ while true do
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local position = if root and humanoid and humanoid.Health > 0 then root.Position else nil
+		updateAfk(player, session, now, position)
 		local pickupPosition = position
 		local collected, chests, pickups = ShardPhysics.step(session.shardPhysics, elapsed, pickupPosition, Board.chest.pendingLimit - #board.chests, session.autoCollect)
 		if #chests > 0 then
@@ -1104,9 +1264,11 @@ while true do
 			if firstPickup then action:FireClient(player, "Step on red to start selling", false) end
 		end
 		updateInteractions(player, session, position)
-		for index, due in session.nextDrop do
-			if now >= due and dropShard(session, index) then
-				session.nextDrop[index] = now + dropRandom:NextNumber(4.5, 5.5)
+		if not session.profile.Data.afkRewards.idle then
+			for index, due in session.nextDrop do
+				if now >= due and dropShard(session, index) then
+					session.nextDrop[index] = now + dropRandom:NextNumber(4.5, 5.5)
+				end
 			end
 		end
 		local full = ShardPhysics.isFull(session.shardPhysics, session.autoCollect)

@@ -6,7 +6,7 @@ local CinematicLease = require(script.Parent.CinematicLease)
 
 local GameSfx = {}
 local masterVolume = 0.68
-local screens = { MergeHUD = true, BrainrotIndex = true, CashAdmin = true, SettingsUI = true }
+local screens = { MergeHUD = true, BrainrotIndex = true, CashAdmin = true, SettingsUI = true, DailyRewardsUI = true, AfkRewardsUI = true }
 local cues = {
 	Tap = { id = 74427550318851, volume = 0.19, speed = 1, cooldown = 0.08 },
 	Step = { id = 74427550318851, volume = 0.19, speed = 1, cooldown = 0.08 },
@@ -15,7 +15,7 @@ local cues = {
 	Drop = { id = 10128760939, volume = 0.27, speed = 0.82, duration = 0.16, cooldown = 0.24 },
 	Pickup = { id = 6044781309, volume = 0.13, speed = 0.92, duration = 0.21, cooldown = 0.23 },
 	Buy = { id = 3785105076, volume = 0.16, speed = 0.92, cooldown = 0.2 },
-	Merge = { id = 9119668788, volume = 0.19, speed = 0.89, duration = 0.31, cooldown = 0.25 },
+	Merge = { id = 9119668788, volume = 0.14, speed = 0.89, duration = 0.31, cooldown = 0.36 },
 	Sell = { id = 6044781309, volume = 0.17, speed = 0.75, duration = 0.29, cooldown = 0.35 },
 	Claim = { id = 72960419376251, volume = 0.21, speed = 1, cooldown = 0.36 },
 	CashPurchase = { id = 98437165737216, volume = 0.21, speed = 1, cooldown = 0.36 },

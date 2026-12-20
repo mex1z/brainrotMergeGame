@@ -7,6 +7,16 @@
       "Characters": { "$path": "src/characters" }
     },
 
+    "ReplicatedFirst": {
+      "LoadingIntro": {
+        "$path": "src/loading.client.luau",
+        "$attributes": {
+          "BrandName": "AsianSider",
+          "LogoImage": "",
+          "PlaceholderLetter": "A"
+        }
+      }
+    },
     "ReplicatedStorage": {
       "$ignoreUnknownInstances": true,
       "CharacterTemplates": { "$path": "src/characters" },

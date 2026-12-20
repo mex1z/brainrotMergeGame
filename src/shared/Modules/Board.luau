@@ -63,6 +63,12 @@ for tier = 1, 5 do
 	}
 end
 
+--[[ Returns the permanent cash multiplier from rebirth progress. ]]
+function Board.rebirthMultiplier(state)
+	local count = state.rebirthCount or (if state.reborn then 1 else 0)
+	return count + 1
+end
+
 --[[ Returns the shard cost of a rebirth, if that rebirth is available. ]]
 function Board.rebirthCost(level)
 	if level < 1 or level % 1 ~= 0 then return nil end
@@ -84,13 +90,13 @@ function Board.discoveryReward(form)
 	return math.ceil(form.shards * 100 / Board.dropInterval)
 end
 
-function Board.sortSlots(state, changed, generated)
+function Board.sortSlots(state, changed, generated, mergeOrigins)
 	changed = changed or {}
 	local sorted = {}
 	for index = 1, Board.capacity do
 		local tier = state.slots[index]
 		if tier then
-			table.insert(sorted, {tier = tier, generated = generated and generated[index] == true})
+			table.insert(sorted, {tier = tier, generated = generated and generated[index] == true, origins = mergeOrigins and mergeOrigins[index]})
 		end
 	end
 	table.sort(sorted, function(a, b) return a.tier > b.tier end)
@@ -100,6 +106,7 @@ function Board.sortSlots(state, changed, generated)
 		if state.slots[index] ~= tier then changed[index] = true end
 		state.slots[index] = tier
 		if generated then generated[index] = entry and entry.generated or false end
+		if mergeOrigins then mergeOrigins[index] = entry and entry.origins end
 	end
 	return changed
 end
@@ -152,7 +159,7 @@ function Board.claim(state)
 end
 
 function Board.upgradeCost(state)
-	return math.round(25 * (state.sellRate or 1) ^ 1.3)
+	return math.round(25 * (state.sellRate or 1))
 end
 
 function Board.upgradeGain(state)
@@ -172,9 +179,37 @@ function Board.upgradeBuyTier(state)
 	return true, nextTier.label .. " unlocked in the shop!"
 end
 
-function Board.mergeAll(state, generated)
+--[[ Captures the occupied pads before any unit moves. ]]
+local function captureMergeOrigins(state)
+	local origins = {}
+	for index = 1, Board.capacity do
+		if state.slots[index] then origins[index] = index end
+	end
+	return origins
+end
+
+--[[ Tracks the occupied pads that contributed to a visible merge result. ]]
+local function recordMerge(mergeOrigins, group)
+	local origins = {}
+	for _, index in group do
+		local previous = mergeOrigins[index]
+		if type(previous) == "table" then
+			for _, origin in previous do
+				if #origins >= Board.mergeSize then break end
+				table.insert(origins, origin)
+			end
+		elseif previous and #origins < Board.mergeSize then
+			table.insert(origins, previous)
+		end
+		mergeOrigins[index] = nil
+	end
+	mergeOrigins[group[1]] = origins
+end
+
+function Board.mergeAll(state, generated, mergeOrigins)
 	local changed = {}
 	local count = 0
+	if not generated then mergeOrigins = captureMergeOrigins(state) end
 	generated = generated or {}
 	for index = 1, Board.capacity do
 		if generated[index] == nil then generated[index] = false end
@@ -185,6 +220,7 @@ function Board.mergeAll(state, generated)
 			if state.slots[index] == tier then
 				table.insert(group, index)
 				if #group == Board.mergeSize then
+					if mergeOrigins then recordMerge(mergeOrigins, group) end
 					for _, slot in ipairs(group) do
 						state.slots[slot] = nil
 						generated[slot] = false
@@ -200,15 +236,15 @@ function Board.mergeAll(state, generated)
 	end
 
 	if count > 0 then
-		Board.sortSlots(state, changed, generated)
+		Board.sortSlots(state, changed, generated, mergeOrigins)
 		for index = 1, Board.capacity do
 			if generated[index] then Board.discover(state, state.slots[index]) end
 		end
 	end
-	return changed, count
+	return changed, count, mergeOrigins
 end
 
-local function mergeIncoming(slots, generated, tier, remaining)
+local function mergeIncoming(slots, generated, tier, remaining, mergeOrigins)
 	if not Board.tiers[tier + 1] then return 0 end
 	local matches = {}
 	for index = 1, Board.capacity do
@@ -217,6 +253,7 @@ local function mergeIncoming(slots, generated, tier, remaining)
 	end
 	local needed = Board.mergeSize - #matches
 	if #matches == 0 or needed > remaining then return 0 end
+	if mergeOrigins then recordMerge(mergeOrigins, matches) end
 	-- Incoming units complete the group without occupying extra pads.
 	for _, match in matches do
 		slots[match] = nil
@@ -227,7 +264,7 @@ local function mergeIncoming(slots, generated, tier, remaining)
 	return needed
 end
 
-local function planPurchase(state, quantity)
+local function planPurchase(state, quantity, mergeOrigins)
 	local preview = { slots = table.clone(state.slots), discovered = {} }
 	local generated = {}
 	for index = 1, Board.capacity do generated[index] = false end
@@ -246,11 +283,11 @@ local function planPurchase(state, quantity)
 			generated[empty] = true
 			bought += 1
 		else
-			local _, count = Board.mergeAll(preview, generated)
+			local _, count = Board.mergeAll(preview, generated, mergeOrigins)
 			if count > 0 then
 				merged += count
 			else
-				local incoming = mergeIncoming(preview.slots, generated, tier, quantity - bought)
+				local incoming = mergeIncoming(preview.slots, generated, tier, quantity - bought, mergeOrigins)
 				if incoming == 0 then break end
 				bought += incoming
 				merged += 1
@@ -258,7 +295,7 @@ local function planPurchase(state, quantity)
 		end
 	end
 	if bought > 0 then
-		Board.sortSlots(preview, nil, generated)
+		Board.sortSlots(preview, nil, generated, mergeOrigins)
 		table.clear(preview.discovered)
 		for index = 1, Board.capacity do
 			if generated[index] then Board.discover(preview, preview.slots[index]) end
@@ -329,7 +366,8 @@ end
 function Board.buy(state, quantity, quotedPrice)
 	if quantity == nil then quantity = 1 end
 	if not table.find(Board.buyQuantities, quantity) then return nil, "Choose a buy quantity" end
-	local slots, bought, merged, discovered = planPurchase(state, quantity)
+	local mergeOrigins = captureMergeOrigins(state)
+	local slots, bought, merged, discovered = planPurchase(state, quantity, mergeOrigins)
 	if bought == 0 then return nil, "Plot full. No matching units can merge." end
 	local tier = Board.tiers[state.buyTier or 1]
 	local price = bought * tier.buyPrice
@@ -346,7 +384,7 @@ function Board.buy(state, quantity, quotedPrice)
 
 	local message = "Bought " .. bought .. " × " .. tier.label
 	if merged > 0 then message ..= " · Auto-merged " .. merged end
-	return changed, message, merged > 0
+	return changed, message, merged > 0, mergeOrigins
 end
 
 return Board
