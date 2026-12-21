@@ -1,3 +1,5 @@
+-- // VARIABLES // --
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Icons = require(script.Parent.PackIcons)
@@ -5,7 +7,9 @@ local MenuMotion = require(script.Parent.MenuMotion)
 local MenuWindows = require(script.Parent.MenuWindows)
 local Rebirth = require(script.Parent.Rebirth)
 local BuyControl = require(script.Parent.BuyControl)
-local Currency = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Currency"))
+local modules = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules")
+local Board = require(modules:WaitForChild("Board"))
+local Currency = require(modules:WaitForChild("Currency"))
 
 local Hud = {}
 local night = Color3.fromRGB(19, 29, 48)
@@ -18,7 +22,24 @@ local gold = Color3.fromRGB(255, 213, 107)
 local blue = Color3.fromRGB(146, 222, 255)
 local lime = Color3.fromRGB(193, 245, 112)
 local displayFont = Font.new("rbxasset://fonts/families/FredokaOne.json")
+local gradientWhite = Color3.new(1, 1, 1)
+local chestColors = {
+	Color3.fromHex("#1EFF00"),
+	Color3.fromHex("#50C8FF"),
+	Color3.fromHex("#C080FF"),
+	Color3.fromHex("#FFAD45"),
+	Color3.fromHex("#FF668A"),
+}
+local chestHeadingGradient = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, chestColors[1]),
+	ColorSequenceKeypoint.new(0.29327, gradientWhite),
+	ColorSequenceKeypoint.new(0.60577, chestColors[1]),
+	ColorSequenceKeypoint.new(1, gradientWhite),
+})
+local chestTierGradients = {}
+local chestRewardGradients = {}
 
+-- // FUNCTIONS // --
 local function make(class, parent, name, size, position)
 	local item = Instance.new(class)
 	item.Name = name
@@ -90,6 +111,18 @@ local function chestStuds(parent, size, transparency)
 	texture.ScaleType = Enum.ScaleType.Tile
 	texture.TileSize = UDim2.fromOffset(size, size)
 	texture.ZIndex = parent.ZIndex + 1
+end
+
+--[[ Applies a text fill while preserving the dark outline. ]]
+local function chestTextGradient(label, colors)
+	label.TextColor3 = gradientWhite
+	label.TextStrokeTransparency = 0
+	label.TextStrokeColor3 = night
+	local gradient = Instance.new("UIGradient")
+	gradient.Name = "TextGradient"
+	gradient.Color = colors
+	gradient.Parent = label
+	return gradient
 end
 
 --[[ Builds the compact Lucky Box window and its HUD toggle. ]]
@@ -173,36 +206,39 @@ local function chestPanel(root, leftRail)
 	closeIcon.ZIndex = 7
 	MenuMotion.icon(overlay, close, closeIcon)
 
-	local rewardTitle = text(window, "RewardHeading", "POSSIBLE REWARDS", UDim2.fromOffset(216, 26), UDim2.fromOffset(10, 91), 24, Color3.fromRGB(110, 255, 90), false)
+	local rewardTitle = text(window, "RewardHeading", "POSSIBLE REWARDS", UDim2.fromOffset(216, 26), UDim2.fromOffset(10, 91), 24, gradientWhite, false)
 	rewardTitle.Font = Enum.Font.LuckiestGuy
 	rewardTitle.ZIndex = 4
-	local tier = text(window, "Tier", "", UDim2.fromOffset(88, 26), UDim2.fromOffset(226, 91), 24, Color3.fromRGB(110, 255, 90), false)
+	chestTextGradient(rewardTitle, chestHeadingGradient)
+	local tier = text(window, "Tier", "", UDim2.fromOffset(88, 26), UDim2.fromOffset(226, 91), 24, gradientWhite, false)
 	tier.Font = Enum.Font.LuckiestGuy
 	tier.TextXAlignment = Enum.TextXAlignment.Center
 	tier.ZIndex = 4
+	local tierGradient = chestTextGradient(tier, chestTierGradients[1])
 
 	local rows = {}
-	local accents = {Color3.fromRGB(195, 233, 255), Color3.fromRGB(157, 246, 173), Color3.fromRGB(255, 217, 130)}
-	for index, accent in accents do
+	for index = 1, #chestRewardGradients[1] do
 		local row = make("Frame", window, "Reward" .. index, UDim2.fromOffset(206, 59), UDim2.fromOffset(15, 129 + (index - 1) * 78))
 		row.ZIndex = 3
 		skin(row, Color3.new(1, 1, 1), 0, Color3.new(0, 0, 0))
 		row.BackgroundTransparency = 0.5
 		local name = text(row, "Reward", "", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), 24, white, false)
 		name.Font = Enum.Font.LuckiestGuy
-		name.TextStrokeTransparency = 0
 		name.TextScaled = true
 		name.TextXAlignment = Enum.TextXAlignment.Center
 		name.ZIndex = 5
 		local limit = Instance.new("UITextSizeConstraint")
 		limit.MaxTextSize = 24
 		limit.Parent = name
-		local odds = text(row, "Chance", "", UDim2.fromOffset(88, 59), UDim2.fromOffset(211, 0), 24, Color3.fromRGB(110, 255, 90), false)
+		local odds = text(row, "Chance", "", UDim2.fromOffset(88, 59), UDim2.fromOffset(211, 0), 24, gradientWhite, false)
 		odds.Font = Enum.Font.LuckiestGuy
 		odds.TextXAlignment = Enum.TextXAlignment.Center
-		odds.TextStrokeTransparency = 0
 		odds.ZIndex = 5
-		rows[index] = {name = name, odds = odds}
+		rows[index] = {
+			name = name, odds = odds,
+			nameGradient = chestTextGradient(name, chestRewardGradients[1][index]),
+			oddsGradient = chestTextGradient(odds, chestTierGradients[1]),
+		}
 	end
 
 	local status = text(window, "Status", "", UDim2.fromOffset(318, 16), UDim2.fromOffset(10, 344), 12, Color3.fromRGB(173, 187, 211), false)
@@ -233,7 +269,7 @@ local function chestPanel(root, leftRail)
 	discardLabel.ZIndex = 5
 	MenuMotion.button(overlay, discard)
 
-	return {badge = badge, count = count, overlay = overlay, close = close, status = status, unlock = unlock, unlockLabel = unlockLabel, discard = discard, tier = tier, rows = rows}
+	return {badge = badge, count = count, overlay = overlay, close = close, status = status, unlock = unlock, unlockLabel = unlockLabel, discard = discard, tier = tier, tierGradient = tierGradient, rows = rows}
 end
 
 
@@ -512,12 +548,38 @@ end
 --[[ Displays the current box's tier, price, and reward odds. ]]
 function Hud.setChest(chest, config, tier)
 	chest.tier.Text = "TIER " .. tier
+	chest.tierGradient.Color = chestTierGradients[tier]
 	chest.unlockLabel.Text = "UNLOCK  ·  $" .. Currency.format(config.price)
 	for index, reward in config.rewards do
 		local row = chest.rows[index]
+		local form = Board.tiers[reward.tier]
 		row.name.Text = reward.label
-		row.odds.Text = reward.weight .. "%\n" .. string.rep("★", index)
+		row.odds.Text = reward.weight .. "%\n" .. string.rep("★", form.stars)
+		row.nameGradient.Color = chestRewardGradients[form.tier][form.stars]
+		row.oddsGradient.Color = chestTierGradients[form.tier]
 	end
+end
+
+-- // INITIALIZATION // --
+for tier, color in chestColors do
+	chestTierGradients[tier] = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, color),
+		ColorSequenceKeypoint.new(0.625, gradientWhite),
+		ColorSequenceKeypoint.new(1, color),
+	})
+	local rewardGradients = {}
+	for stars, strength in { 0.45, 0.65, 0.85 } do
+		local edge = gradientWhite:Lerp(color, strength)
+		local highlight = gradientWhite:Lerp(color, strength * 0.38)
+		rewardGradients[stars] = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, edge),
+			ColorSequenceKeypoint.new(0.32, edge),
+			ColorSequenceKeypoint.new(0.52, highlight),
+			ColorSequenceKeypoint.new(0.75, edge),
+			ColorSequenceKeypoint.new(1, edge),
+		})
+	end
+	chestRewardGradients[tier] = rewardGradients
 end
 
 return Hud

@@ -209,7 +209,7 @@ local function borrowReward(state, run, reward, dimension)
 	model:PivotTo(CFrame.identity)
 	model:ScaleTo(entry.scale * dimension / entry.extent)
 	local bounds, size = model:GetBoundingBox()
-	local centerPart = if reward.name == "Money Money Puggy" then model:FindFirstChild("FakeRootPart") else nil
+	local centerPart = if reward.name == "Money Money Puggy" or reward.name == "Burrito Bandito" then model:FindFirstChild("FakeRootPart") else nil
 	local centerPosition = if centerPart and centerPart:IsA("BasePart") then centerPart.Position else bounds.Position
 	entry.offset = CFrame.new(centerPosition.X, bounds.Position.Y - size.Y / 2, centerPosition.Z):Inverse()
 	table.insert(run.rewards, entry)

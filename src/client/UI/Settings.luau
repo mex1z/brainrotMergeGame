@@ -20,6 +20,7 @@ local definitions = {
 	{name = "Music", title = "MUSIC"},
 	{name = "ReducedEffects", title = "REDUCED EFFECTS"},
 	{name = "SkipAnimations", title = "SKIP ANIMATIONS"},
+	{name = "RenderShards", title = "RENDER SHARDS"},
 }
 
 -- // FUNCTIONS // --
@@ -261,7 +262,7 @@ function Settings.create(playerGui)
 		local text = label(face, "", UDim2.fromScale(0, 0), UDim2.fromScale(1, 1), Enum.Font.LuckiestGuy, 34)
 		local function refresh()
 			local enabled = player:GetAttribute("Setting" .. definition.name)
-			if enabled == nil then enabled = definition.name == "SoundEffects" end
+			if enabled == nil then enabled = definition.name == "SoundEffects" or definition.name == "Music" or definition.name == "RenderShards" end
 			face.BackgroundColor3 = if enabled then Color3.fromRGB(21, 255, 0) else Color3.fromRGB(255, 0, 0)
 			text.Text = if enabled then "ON" else "OFF"
 		end

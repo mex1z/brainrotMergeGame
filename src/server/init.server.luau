@@ -21,6 +21,8 @@ local PlayerData = require(script.Data.PlayerData)
 local AfkRewardService = require(script.Services.AfkRewardService)
 local DailyRewardService = require(script.Services.DailyRewardService)
 local ReleaseRewardService = require(script.Services.ReleaseRewardService)
+local OnboardingService = require(script.Services.OnboardingService)
+local AdminRewardService = require(script.Services.AdminRewardService)
 local templates = ServerStorage:WaitForChild("Characters")
 local sessions = {}
 local loading = {}
@@ -50,6 +52,7 @@ for _, plot in plots do
 end
 
 local remotes = ReplicatedStorage.Shared.Remotes
+local onboardingRemote = remotes.Onboarding
 local dropVisuals = remotes.DropVisuals
 local cashPurchaseVisual = remotes.CashPurchaseVisual
 local action = remotes.BoardAction
@@ -149,7 +152,7 @@ local function renderSlot(session, index)
 		end
 	end
 	local bounds = unit:GetBoundingBox()
-	local centerPart = if form.name == "Money Money Puggy" then unit:FindFirstChild("FakeRootPart") else nil
+	local centerPart = if form.name == "Money Money Puggy" or form.name == "Burrito Bandito" then unit:FindFirstChild("FakeRootPart") else nil
 	local centerPosition = if centerPart and centerPart:IsA("BasePart") then centerPart.Position else bounds.Position
 	local center = pad.CFrame:PointToObjectSpace(centerPosition)
 	local clearance = if flying then 1.5 else (groundedClearances[form.name] or 0.14)
@@ -627,6 +630,7 @@ local function join(player)
 		return
 	end
 	plot.owner = player
+	plot.model:SetAttribute("PlotOwnerUserId", player.UserId)
 	player.RespawnLocation = plot.spawn
 	local loot = Instance.new("Folder")
 	loot.Name = "Drops"
@@ -644,11 +648,11 @@ local function join(player)
 	}
 	sessions[player] = session
 	sendDailyRewardStatus(player, session)
-	local defaults = {SoundEffects = true, Music = false, ReducedEffects = false, SkipAnimations = false}
+	local defaults = {SoundEffects = true, Music = true, ReducedEffects = false, SkipAnimations = false, RenderShards = true}
 	if type(profile.Data.settings) ~= "table" then profile.Data.settings = {} end
 	for name, default in defaults do
-		if type(profile.Data.settings[name]) ~= "boolean" then profile.Data.settings[name] = default end
-		player:SetAttribute("Setting" .. name, profile.Data.settings[name])
+		profile.Data.settings[name] = default
+		player:SetAttribute("Setting" .. name, default)
 	end
 	player:SetAttribute("IsAdmin", player.UserId == adminUserId)
 	session.saleClock = 0
@@ -702,6 +706,7 @@ local function join(player)
 	player:SetAttribute("Cash", session.board.cash)
 	player:SetAttribute("Shards", session.board.shards)
 	player:SetAttribute("PlotName", plot.vacantLabel)
+	OnboardingService.join(player, session)
 	player:SetAttribute("RebirthMultiplier", Board.rebirthMultiplier(session.board))
 	player:SetAttribute("BuyTier", session.board.buyTier)
 	player:SetAttribute("ChestQueue", "0:" .. table.concat(session.board.chests, ","))
@@ -735,6 +740,16 @@ local function join(player)
 	session.characterConnection = player.CharacterAdded:Connect(placeCharacter)
 	if player.Character then task.defer(placeCharacter, player.Character) end
 end
+
+onboardingRemote.OnServerEvent:Connect(function(player, command)
+	if command ~= "Start" and command ~= "Skip" then return end
+	local session = sessions[player]
+	if not session or not session.profile:IsActive() or not session.profile.Data.onboarding then return end
+	local now = os.clock()
+	if now - (session.lastOnboardingCommand or -math.huge) < 0.10 then return end
+	session.lastOnboardingCommand = now
+	OnboardingService.choose(player, session, command)
+end)
 
 dailyRewardsRemote.OnServerEvent:Connect(function(player, command)
 	local session = sessions[player]
@@ -802,7 +817,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 	local session = sessions[player]
 	if not session or not session.profile:IsActive() then return end
 	if command == "SetSetting" then
-		local allowed = {SoundEffects = true, Music = true, ReducedEffects = true, SkipAnimations = true}
+		local allowed = {SoundEffects = true, Music = true, ReducedEffects = true, SkipAnimations = true, RenderShards = true}
 		if type(quantity) ~= "string" or not allowed[quantity] or type(quotedPrice) ~= "boolean" then return end
 		local now = os.clock()
 		if now - (session.lastSettingChange or -math.huge) < 0.1 then return end
@@ -886,8 +901,14 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 			session.saleClock = 0
 			board.cash = 0
 			board.ready = 0
-			board.slots = Board.new().slots
+			local startingBoard = Board.new()
+			board.slots = startingBoard.slots
+			board.sellRate = startingBoard.sellRate
 			board.buyTier = 1
+			if session.upgradePrompt then
+				session.upgradePrompt.ActionText = "+" .. Currency.format(Board.upgradeGain(board))
+					.. " shard/s   $" .. Currency.format(Board.upgradeCost(board))
+			end
 			for index = 1, Board.capacity do
 				renderSlot(session, index)
 			end
@@ -965,6 +986,66 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 		action:FireClient(player, "Set " .. target.Name .. "'s cash to $" .. Currency.format(amount), false, "AdminResult")
 		return
 	end
+	if command == "AdminGrant" then
+		if player.UserId ~= adminUserId then return end
+		if type(quantity) ~= "number" or quantity ~= quantity or quantity % 1 ~= 0 or quantity < 1 or quantity > 9_007_199_254_740_991 then return end
+		local target = Players:GetPlayerByUserId(quantity)
+		local targetSession = target and sessions[target]
+		if not targetSession or not targetSession.profile:IsActive() or type(quotedPrice) ~= "table"
+			or type(selection) ~= "string" or #selection > 64 or #selection < 10 then
+			action:FireClient(player, "Choose a player in this server.", false, "AdminResult")
+			return
+		end
+		local now = os.clock()
+		if now - (session.lastAdminGrant or -math.huge) < 0.5 then return end
+		session.lastAdminGrant = now
+		local profile = targetSession.profile
+		if targetSession.adminGrantPending then
+			action:FireClient(player, "An earlier grant is still saving for " .. target.Name .. ".", false, "AdminResult")
+			return
+		end
+		if profile.Data.lastAdminGrantId == selection then
+			action:FireClient(player, "This grant was already processed.", false, "AdminResult")
+			return
+		end
+		local grant, errorMessage = AdminRewardService.apply(profile.Data, quotedPrice, targetSession.releaseAllowed)
+		if not grant then
+			action:FireClient(player, errorMessage, false, "AdminResult")
+			return
+		end
+		local message
+		if grant.field then
+			message = "Updated " .. target.Name .. "'s " .. grant.field .. " to " .. Currency.format(grant.balance) .. "."
+			refreshSale(target, targetSession)
+		elseif grant.kind == "Exclusive" then
+			message = "Gave " .. target.Name .. " " .. grant.amount .. "x " .. ReleaseBox.rewards[grant.rarity].name .. "."
+			refreshBackpack(target, targetSession)
+		elseif grant.kind == "Pack" then
+			message = "Gave " .. target.Name .. " a " .. grant.amount .. "x release pack."
+			refreshBackpack(target, targetSession)
+		end
+		profile.Data.lastAdminGrantId = selection
+		targetSession.adminGrantPending = selection
+		action:FireClient(player, "Saving grant for " .. target.Name .. "...", false, "AdminResult")
+		local nextSave = 0
+		while sessions[target] == targetSession and profile:IsActive() do
+			if os.clock() >= nextSave then
+				pcall(function() profile:Save() end)
+				nextSave = os.clock() + 10
+			end
+			if profile.LastSavedData.lastAdminGrantId == selection then
+				targetSession.adminGrantPending = nil
+				if grant.rewards and target.Parent == Players then releaseOpening:FireClient(target, "admin:" .. selection, grant.rewards) end
+				if player.Parent == Players then action:FireClient(player, message, false, "AdminResult") end
+				return
+			end
+			task.wait(0.25)
+		end
+		if player.Parent == Players then
+			action:FireClient(player, "Player left while the grant was saving; check their inventory after they rejoin.", false, "AdminResult")
+		end
+		return
+	end
 	if command == "AdminWipeProgress" then
 		if player.UserId ~= adminUserId then return end
 		local target = typeof(quantity) == "number" and Players:GetPlayerByUserId(quantity)
@@ -975,6 +1056,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 		end
 		targetSession.board = Board.new()
 		targetSession.profile.Data.board = targetSession.board
+		OnboardingService.retire(target, targetSession)
 		target:SetAttribute("RebirthMultiplier", Board.rebirthMultiplier(targetSession.board))
 		updatePassLabels(targetSession)
 		targetSession.profile.Data.releaseEquipment = {}
@@ -1064,7 +1146,12 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 	local changed, message, merged, mergeOrigins = Board.buy(session.board, quantity, quotedPrice)
 	if changed then
 		for _, index in changed do renderSlot(session, index) end
-		if merged then playMergeEffects(player, session, mergeOrigins) end
+		if merged then
+			playMergeEffects(player, session, mergeOrigins)
+			OnboardingService.merged(player, session)
+		else
+			OnboardingService.bought(player, session)
+		end
 		refreshIndex(player, session.board)
 		Map.updateMerge(session.plot, session.board.slots, #Board.tiers)
 		player:SetAttribute("Cash", session.board.cash)
@@ -1098,12 +1185,12 @@ local function animateButtonStep(button)
 	glow.Enabled = true
 	TweenService:Create(button, TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		CFrame = home * CFrame.new(0, -0.16, 0),
-		Color = baseColor:Lerp(Color3.new(1, 1, 1), 0.22),
+		Color = baseColor:Lerp(Color3.new(1, 1, 1), 0.32),
 	}):Play()
 	TweenService:Create(glow, TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Brightness = 0.8,
+		Brightness = 1,
 	}):Play()
-	task.delay(0.12, function()
+	task.delay(0.16, function()
 		if not button.Parent then return end
 		local up = TweenService:Create(button, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 			CFrame = home,
@@ -1135,6 +1222,7 @@ local function updateInteractions(player, session, position)
 		for index in changed do renderSlot(session, index) end
 		if count > 0 then
 			playMergeEffects(player, session, mergeOrigins)
+			OnboardingService.merged(player, session)
 			refreshIndex(player, session.board)
 			refreshBuyQuotes(player, session.board)
 			Map.updateMerge(session.plot, session.board.slots, #Board.tiers)
@@ -1150,12 +1238,14 @@ local function updateInteractions(player, session, position)
 	if sell and not session.onSell then
 		local deposited = session.board.shards > 0
 		Board.deposit(session.board)
+		if deposited then OnboardingService.deposited(player, session) end
 		refreshSale(player,session)
 		if deposited then action:FireClient(player, nil, false, nil, "Sell") end
 	elseif claim and os.clock() >= session.nextClaimAt then
 		animateButtonStep(session.plot.claim)
 		local paid = session.board.ready > 0
 		Board.claim(session.board)
+		if paid then OnboardingService.claimed(player, session) end
 		refreshSale(player,session)
 		if paid then action:FireClient(player, nil, false, nil, "Claim") end
 		session.nextClaimAt = os.clock() + 1
@@ -1167,6 +1257,7 @@ local function updateInteractions(player, session, position)
 		local board = session.board
 		local upgraded, message = Board.upgradeBuyTier(board)
 		if upgraded then
+			OnboardingService.retire(player, session)
 			player:SetAttribute("Cash", board.cash)
 			player:SetAttribute("BuyTier", board.buyTier)
 			refreshBuyQuotes(player, board)
@@ -1223,6 +1314,7 @@ Players.PlayerRemoving:Connect(function(player)
 		if character then character:Destroy() end
 	end
 	session.plot.owner = nil
+	session.plot.model:SetAttribute("PlotOwnerUserId", nil)
 	Map.updateSign(session.plot, 0, 0, 0)
 	Map.updateMerge(session.plot, {}, #Board.tiers)
 	session.autoClaim = false
@@ -1246,7 +1338,11 @@ while true do
 			local seconds = math.floor(session.saleClock)
 			if seconds > 0 then
 				Board.convert(board, seconds, sellMultiplier(session), player.MembershipType == Enum.MembershipType.Premium)
-				if session.autoClaim then Board.claim(board) end
+				if session.autoClaim then
+					local paid = board.ready > 0
+					Board.claim(board)
+					if paid then OnboardingService.claimed(player, session) end
+				end
 				session.saleClock = if board.queued == 0 then 0 else session.saleClock - seconds
 				refreshSale(player,session)
 			end
@@ -1269,7 +1365,8 @@ while true do
 			local firstPickup = session.board.shards == 0
 			session.board.shards += collected
 			player:SetAttribute("Shards", session.board.shards)
-			if firstPickup then action:FireClient(player, "Step on red to start selling", false) end
+			local guided = OnboardingService.collected(player, session)
+			if firstPickup and not guided then action:FireClient(player, "Step on red to start selling", false) end
 		end
 		updateInteractions(player, session, position)
 		if not session.profile.Data.afkRewards.idle then

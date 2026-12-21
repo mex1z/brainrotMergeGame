@@ -24,7 +24,7 @@ This is a Roblox game project at `C:\Users\Dell\OneDrive\Documents\RobloxProject
 - Players can claim 100 cash every 24 hours. The streak resets after 48 hours without a claim. Exact milestone days grant an additional single Release Pack on day 3, a progress-preserving rebirth on day 7, and a 10-pack of Release Packs on day 30.
 - The schedule is in `src/shared/Modules/DailyRewards.luau`. `src/server/Services/DailyRewardService.luau` applies the rewards, `src/server/Services/ReleaseRewardService.luau` grants pack contents, and `src/server/init.server.luau` confirms the save before acknowledging the claim. At maximum rebirth, the player still receives the daily cash and the streak advances.
 - `src/client/UI/DailyRewardsWindow.luau` uses the `DailyRewards` RemoteEvent for status and claims. The bare red gift sits to the left of the settings gear. Rays indicate a claim is ready and respect Reduced Effects. [Daily Rewards Figma](https://www.figma.com/design/1kdoB12CdTTsxEx6Q4OTGN/DailyRewardsUI?node-id=0-1)
-- `docs/daily-rewards.md` has the original remote contract. Its note about rewards being unconfigured predates the shipped-in-source schedule. Use the current modules for reward types and amounts.
+- `docs/daily-rewards.md` has the original remote contract. Its note about rewards being unconfigured predates the current schedule. Use the current modules for reward types and amounts.
 
 ## Settings
 
@@ -53,6 +53,7 @@ Music is not in the game yet; its toggle currently stores the preference for a f
 - The in-game admin panel currently supports selecting a player in the same server, setting their cash to a specified amount, and wiping progress. Setting cash replaces their current balance. It does not directly open a lucky box for another player.
 - `RELEASE!` is the intended redeem code. Existing server data retains the older `BRAINROT!` key as the redemption marker; do not change that key casually because it protects existing redemptions.
 - `src/client/Controllers/PlayerProduction.client.luau` uses the server's `ShardProduction` attribute to display each player's SPS overhead with tier colors and aura. This same production figure feeds AFK rewards.
+- `src/client/UI/BuyControl.luau` builds the illustrated brainrot buy button and quantity selector. The artwork darkens and wobbles on hover, then depresses and springs back on press. The hit areas stay in place across the animation. Studio verified hover, repeat hover, press, release, and reset using a standalone Guffo control with no purchase callback.
 - The user may involve another LLM. Coordinate edits, avoid simultaneous changes to the same files or Studio session, and use separate branches or worktrees for larger parallel tasks.
 
 ## Required Luau invariant card

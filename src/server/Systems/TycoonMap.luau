@@ -1,20 +1,14 @@
-local Map = {}
-local Currency = require(game:GetService("ReplicatedStorage").Shared.Modules.Currency)
+-- // VARIABLES // --
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Currency = require(ReplicatedStorage.Shared.Modules.Currency)
 local SaleSign = require(script.Parent.SaleSign)
 
+local Map = {}
 local labelDistances = { Action = 40, Catcher = 34, BuyTier = 44, Premium = 28 }
+local buttonNames = { ["Really red"] = "Sell", ["Lime green"] = "Claim", ["Pastel blue-green"] = "Upgrades" }
 
-function Map.part(parent, name, size, cf, color)
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Anchored = true
-	part.Size = size
-	part.CFrame = cf
-	part.Color = color
-	part.Parent = parent
-	return part
-end
-
+-- // FUNCTIONS // --
 --[[ Makes a nearby plot control or status readable in the world. ]]
 local function label(part, name, value, maxDistance)
 	local gui = part:FindFirstChild(name)
@@ -42,13 +36,68 @@ local function label(part, name, value, maxDistance)
 	return text
 end
 
-local buttonNames = { ["Really red"] = "Sell", ["Lime green"] = "Claim", ["Pastel blue-green"] = "Upgrades" }
+--[[ Rebuilds a step button layer while retaining its world placement and interactions. ]]
+local function squareStepLayer(source, studded)
+	local model = source.Parent
+	local width = math.max(source.Size.X, source.Size.Z)
+	local size = Vector3.new(width, source.Size.Y, width)
+	local layer = Map.part(model, source.Name, size, source.CFrame, source.Color)
+	layer.Material = if studded then Enum.Material.Plastic else Enum.Material.SmoothPlastic
+	layer.TopSurface = if studded then Enum.SurfaceType.Studs else Enum.SurfaceType.Smooth
+	layer.BottomSurface = Enum.SurfaceType.Smooth
+	layer.CanCollide = source.CanCollide
+	layer.CanTouch = source.CanTouch
+	layer.CanQuery = source.CanQuery
+	layer.CollisionGroup = source.CollisionGroup
+	layer.CustomPhysicalProperties = source.CurrentPhysicalProperties
+	layer.PivotOffset = source.PivotOffset
+	for name, value in source:GetAttributes() do
+		layer:SetAttribute(name, value)
+	end
+	for _, child in source:GetChildren() do
+		child.Parent = layer
+	end
+	if model.PrimaryPart == source then
+		model.PrimaryPart = layer
+	end
+	source:Destroy()
+	return layer
+end
 
+--[[ Removes the original circular trim beneath the Claim button. ]]
+local function removeClaimPlinth(model, claim)
+	local architecture = model:FindFirstChild("Architecture")
+	if not architecture then return end
+	for _, part in architecture:GetChildren() do
+		if part.Name ~= "Button Plinth" or not part:IsA("Part") or part.Shape ~= Enum.PartType.Cylinder then
+			continue
+		end
+		local offset = claim.CFrame:PointToObjectSpace(part.Position)
+		if Vector2.new(offset.X, offset.Z).Magnitude < 1 and offset.Y < 0 and offset.Y >= -1 then
+			part:Destroy()
+			return
+		end
+	end
+end
+
+--[[ Connects the plot's sale display to its collection area. ]]
 local function createSaleSign(plot)
 	local model = plot.model:FindFirstChild("ConversionSign") or plot.model.Model
 	local oldLabel = plot.claim:FindFirstChild("OwnerLabel")
 	if oldLabel then oldLabel:Destroy() end
 	return SaleSign.mount(model, plot.claim)
+end
+
+--[[ Creates a fixed piece of plot geometry. ]]
+function Map.part(parent, name, size, cf, color)
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.Size = size
+	part.CFrame = cf
+	part.Color = color
+	part.Parent = parent
+	return part
 end
 
 function Map.updateSign(plot, sellRate, queuedShards, readyCash)
@@ -267,13 +316,16 @@ function Map.load(world, capacity, maxTier)
 				plot.AutoClaimLabel.Parent.StudsOffsetWorldSpace = Vector3.new(0, 0.95, 0)
 			end
 		end
-		plot.stepButtons = {
-			plot.merge, plot.sell, plot.claim, plot.upgrades, plot.buyTierButton,
-			plot.AutoClaim, plot.SellMultiplier,
-		}
-		for _, button in plot.stepButtons do
+		plot.stepButtons = {}
+		for _, role in { "merge", "sell", "claim", "upgrades", "buyTierButton", "AutoClaim", "SellMultiplier" } do
+			local cap = plot[role]
+			squareStepLayer(cap.Parent["Meshes/Button"], false)
+			local button = squareStepLayer(cap, true)
 			button:SetAttribute("StepBaseColor", button.Color)
+			plot[role] = button
+			table.insert(plot.stepButtons, button)
 		end
+		removeClaimPlinth(model, plot.claim)
 		local decoration = model:FindFirstChild("PlotDecoration") or Instance.new("Folder")
 		decoration.Name = "PlotDecoration"
 		decoration.Parent = model
@@ -323,4 +375,5 @@ function Map.load(world, capacity, maxTier)
 	return plots
 end
 
+-- // INITIALIZATION // --
 return Map

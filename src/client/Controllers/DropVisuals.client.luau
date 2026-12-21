@@ -20,6 +20,9 @@ local idleInterval = 1 / 30
 local modelTag = "PlotDisplayBrainrot"
 local visuals = {}
 local poses = {}
+local movingParts = {}
+local movingFrames = {}
+local localDropPrefix = tostring(Players.LocalPlayer.UserId) .. ":"
 local nextIdleAt = 0
 local displayFolder
 local shardTemplate
@@ -94,17 +97,26 @@ end
 ]]
 local function createDrop(data)
 	local object
+	local parts = {}
+	local offsets = {}
 	if data.chest then
 		object = createChest(data.color)
+		parts[1] = object
+		offsets[1] = CFrame.identity
 	else
 		object = shardTemplate:Clone()
 		object.Crystal.Color = data.color
 		object.Tip.Color = data.color:Lerp(Color3.new(1, 1, 1), 0.32)
 		object.Base.Color = data.color:Lerp(Color3.new(0, 0, 0), 0.28)
 		object["Light Facet"].Color = object.Tip.Color
+		local pivot = object:GetPivot()
+		for _, part in object:GetChildren() do
+			table.insert(parts, part)
+			table.insert(offsets, pivot:ToObjectSpace(part.CFrame))
+		end
 	end
 	return {
-		object = object, samples = {}, rotation = CFrame.Angles(0.15, 0.4, 0.28), axis = Vector3.xAxis,
+		object = object, parts = parts, offsets = offsets, isChest = data.chest, samples = {}, rotation = CFrame.Angles(0.15, 0.4, 0.28), axis = Vector3.xAxis,
 	}
 end
 
@@ -152,8 +164,11 @@ end
 ]]
 local function receiveSnapshot(snapshot, sampledAt)
 	local seen = {}
+	local reducedEffects = Players.LocalPlayer:GetAttribute("SettingReducedEffects")
+	local renderShards = Players.LocalPlayer:GetAttribute("SettingRenderShards") ~= false
 	for _, data in snapshot do
-		if Players.LocalPlayer:GetAttribute("SettingReducedEffects") and string.sub(data.key, 1, #tostring(Players.LocalPlayer.UserId) + 1) ~= tostring(Players.LocalPlayer.UserId) .. ":" then continue end
+		if not renderShards and not data.chest then continue end
+		if reducedEffects and string.sub(data.key, 1, #localDropPrefix) ~= localDropPrefix then continue end
 		seen[data.key] = true
 		local visual = visuals[data.key]
 		if not visual then
@@ -199,8 +214,12 @@ local function renderDrop(visual, playbackTime)
 	visual.position = position
 	visual.spin = spin
 	local object = visual.object
-	object:PivotTo(CFrame.new(position) * visual.rotation)
 	if not object.Parent then object.Parent = displayFolder end
+	local frame = CFrame.new(position) * visual.rotation
+	for index, part in visual.parts do
+		table.insert(movingParts, part)
+		table.insert(movingFrames, frame * visual.offsets[index])
+	end
 end
 
 --[[ Records the display's resting transform before animation starts. ]]
@@ -268,6 +287,16 @@ local modelAdded = CollectionService:GetInstanceAddedSignal(modelTag):Connect(tr
 local modelRemoved = CollectionService:GetInstanceRemovedSignal(modelTag):Connect(untrackModel)
 for _, model in CollectionService:GetTagged(modelTag) do trackModel(model) end
 
+local shardSettingChanged = Players.LocalPlayer:GetAttributeChangedSignal("SettingRenderShards"):Connect(function()
+	if Players.LocalPlayer:GetAttribute("SettingRenderShards") ~= false then return end
+	for key, visual in visuals do
+		if not visual.isChest then
+			visual.object:Destroy()
+			visuals[key] = nil
+		end
+	end
+end)
+
 local snapshotConnection = remote.OnClientEvent:Connect(function(kind, data, sampledAt, sources)
 	if kind == "Snapshot" then
 		receiveSnapshot(data, sampledAt)
@@ -279,6 +308,8 @@ local snapshotConnection = remote.OnClientEvent:Connect(function(kind, data, sam
 end)
 
 local renderConnection = RunService.PreRender:Connect(function()
+	table.clear(movingParts)
+	table.clear(movingFrames)
 	local playbackTime = workspace:GetServerTimeNow() - playbackDelay
 	for key, visual in visuals do
 		if visual.removedAt and playbackTime >= visual.removedAt then
@@ -288,6 +319,7 @@ local renderConnection = RunService.PreRender:Connect(function()
 			renderDrop(visual, playbackTime)
 		end
 	end
+	if #movingParts > 0 then workspace:BulkMoveTo(movingParts, movingFrames, Enum.BulkMoveMode.FireCFrameChanged) end
 	local camera = workspace.CurrentCamera
 	local cameraPosition = camera and camera.CFrame.Position
 	local idleStep = playbackTime >= nextIdleAt
@@ -322,6 +354,7 @@ end)
 
 script.Destroying:Connect(function()
 	snapshotConnection:Disconnect()
+	shardSettingChanged:Disconnect()
 	renderConnection:Disconnect()
 	modelAdded:Disconnect()
 	modelRemoved:Disconnect()

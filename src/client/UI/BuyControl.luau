@@ -4,6 +4,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Icons = require(script.Parent.PackIcons)
+local MenuMotion = require(script.Parent.MenuMotion)
 
 local BuyControl = {}
 local ink = Color3.fromRGB(29, 39, 53)
@@ -18,6 +19,7 @@ local coral = Color3.fromRGB(255, 187, 169)
 local resting = UDim2.fromScale(0, 0)
 local pressTiming = TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local releaseTiming = TweenInfo.new(0.19, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local hoverTiming = TweenInfo.new(0.14, Enum.EasingStyle.Quad)
 
 -- // FUNCTIONS // --
 --[[ Creates a layer in the purchase control. ]]
@@ -102,19 +104,66 @@ local function portrait(parent, name, x, y, size, depth, silhouette)
 	return viewport
 end
 
---[[ Keeps the hit area steady while its face depresses and springs back. ]]
-local function attachPress(frame, hit, face)
+--[[ Animates the button artwork independently of its interaction area. ]]
+local function attachMotion(frame, hit, art, face, cornerRadius)
+	local tint = rounded(face, "Interaction Tint", 0, 0, 0, 0, ink, cornerRadius, face.ZIndex + 1)
+	tint.Size = UDim2.fromScale(1, 1)
+	tint.BackgroundTransparency = 1
+	local restPosition = art.Position
+	local down = TweenService:Create(art, pressTiming, { Position = restPosition + UDim2.fromOffset(0, 4) })
+	local up = TweenService:Create(art, releaseTiming, { Position = restPosition })
+	local center = TweenService:Create(art, hoverTiming, { Rotation = 0 })
+	local darken = TweenService:Create(tint, hoverTiming, { BackgroundTransparency = 0.81 })
+	local brighten = TweenService:Create(tint, hoverTiming, { BackgroundTransparency = 1 })
 	local currentInput
-	local down = TweenService:Create(face, pressTiming, { Position = UDim2.fromOffset(0, 4) })
-	local up = TweenService:Create(face, releaseTiming, { Position = resting })
+	local hovered = false
+	local wobble
+
+	local function updateHover()
+		local highlighted = frame.Visible and hit.Interactable and (hovered or currentInput ~= nil)
+		if highlighted then
+			brighten:Cancel()
+			darken:Play()
+		else
+			darken:Cancel()
+			brighten:Play()
+		end
+		if highlighted and hovered and not currentInput then
+			if not wobble then
+				center:Cancel()
+				wobble = MenuMotion.swing(art, 0, 1.5, 0.32)
+			end
+		elseif wobble then
+			wobble:Cancel()
+			wobble:Destroy()
+			wobble = nil
+			center:Play()
+		end
+	end
+
 	local function release()
 		if not currentInput then return end
 		currentInput = nil
 		down:Cancel()
 		up:Play()
+		updateHover()
 	end
+
 	local ended = UserInputService.InputEnded:Connect(function(input)
 		if input == currentInput then release() end
+	end)
+	local unfocused = UserInputService.WindowFocusReleased:Connect(function()
+		hovered = false
+		release()
+		updateHover()
+	end)
+	hit.MouseEnter:Connect(function()
+		hovered = true
+		updateHover()
+	end)
+	hit.MouseLeave:Connect(function()
+		hovered = false
+		updateHover()
 	end)
 	hit.InputBegan:Connect(function(input)
 		local kind = input.UserInputType
@@ -123,14 +172,26 @@ local function attachPress(frame, hit, face)
 		currentInput = input
 		up:Cancel()
 		down:Play()
+		updateHover()
 	end)
-	hit:GetPropertyChangedSignal("Interactable"):Connect(release)
-	local hidden = frame:GetPropertyChangedSignal("Visible"):Connect(release)
+	hit:GetPropertyChangedSignal("Interactable"):Connect(function()
+		if not hit.Interactable then release() end
+		updateHover()
+	end)
+	local visibility = frame:GetPropertyChangedSignal("Visible"):Connect(function()
+		if frame.Visible then return end
+		hovered = false
+		release()
+		updateHover()
+	end)
 	hit.Destroying:Once(function()
 		ended:Disconnect()
-		hidden:Disconnect()
-		down:Destroy()
-		up:Destroy()
+		unfocused:Disconnect()
+		visibility:Disconnect()
+		if wobble then wobble:Destroy() end
+		for _, tween in { down, up, center, darken, brighten } do
+			tween:Destroy()
+		end
 	end)
 end
 
@@ -179,12 +240,12 @@ function BuyControl.create(parent)
 
 	rounded(frame, "Badge Shadow", 248, 18, 53, 51, ink, 14, 4).BackgroundTransparency = 0.17
 	rounded(frame, "Badge Bevel", 247, 13, 53, 51, Color3.fromRGB(201, 134, 42), 14, 5, 3.5)
-	local badge = make("Frame", frame, "Badge Art", 0, 0, 302, 71, 6)
-	rounded(badge, "Badge Face", 247, 6, 53, 51, amber, 14, 1, 3.5)
-	rounded(badge, "Badge Shine", 253, 10, 41, 4, cream, 2, 2).BackgroundTransparency = 0.33
-	local quantity = outlined(badge, "Amount", 249, 13, 49, 26, "×1", 23, white, 3, 2.8)
+	local badge = make("Frame", frame, "Badge Art", 247, 6, 53, 51, 6)
+	local badgeFace = rounded(badge, "Badge Face", 0, 0, 53, 51, amber, 14, 1, 3.5)
+	rounded(badge, "Badge Shine", 6, 4, 41, 4, cream, 2, 2).BackgroundTransparency = 0.33
+	local quantity = outlined(badge, "Amount", 2, 7, 49, 26, "×1", 23, white, 3, 2.8)
 	for index = 0, 1 do
-		local mark = rounded(badge, "Toggle Chevron", 267 + 6 * index, 44, 8, 3, ink, 1.3, 3)
+		local mark = rounded(badge, "Toggle Chevron", 20 + 6 * index, 38, 8, 3, ink, 1.3, 3)
 		mark.Rotation = if index == 0 then 31 else -31
 	end
 
@@ -194,8 +255,8 @@ function BuyControl.create(parent)
 		hit.Text = ""
 		hit.AutoButtonColor = false
 	end
-	attachPress(frame, buy, main)
-	attachPress(frame, toggle, badge)
+	attachMotion(frame, buy, main, face, 16)
+	attachMotion(frame, toggle, badge, badgeFace, 14)
 	return {
 		frame = frame, scale = scale, buy = buy, toggle = toggle, title = title, quantity = quantity,
 		cash = cash, price = price, batch = batch, face = face, bevel = bevel, shine = shine, shading = shading,

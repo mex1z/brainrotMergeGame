@@ -1,6 +1,8 @@
 local Players = game:GetService("Players")
 local Icons = require(script.Parent.PackIcons)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local ReleaseBox = require(ReplicatedStorage.Shared.Modules.ReleaseBox)
 local player = Players.LocalPlayer
 local action = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"):WaitForChild("BoardAction")
 
@@ -34,7 +36,7 @@ local function showPanel()
 	open.Text = "Admin"
 	local panel = Instance.new("Frame")
 	panel.Name = "Panel"
-	panel.Size = UDim2.fromOffset(300, 284)
+	panel.Size = UDim2.fromOffset(300, 470)
 	panel.Position = UDim2.fromScale(0.5, 0.5)
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.BackgroundColor3 = Color3.fromRGB(20, 30, 48)
@@ -44,7 +46,7 @@ local function showPanel()
 	panelScale.Parent = panel
 	local function fitPanel()
 		local viewport = gui.AbsoluteSize
-		panelScale.Scale = math.clamp(math.min((viewport.X - 24) / 300, (viewport.Y - 24) / 284), 0.01, 1)
+		panelScale.Scale = math.clamp(math.min((viewport.X - 24) / 300, (viewport.Y - 24) / 470), 0.01, 1)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPanel)
 	fitPanel()
@@ -61,17 +63,39 @@ local function showPanel()
 	username.Text = ""
 	username.ClearTextOnFocus = false
 	local amount = widget("TextBox", panel, "Amount", UDim2.fromOffset(274, 38), UDim2.fromOffset(13, 95))
-	amount.PlaceholderText = "Cash amount"
+	amount.PlaceholderText = "Currency amount (e.g. 1e9)"
 	amount.PlaceholderColor3 = username.PlaceholderColor3
 	amount.Text = ""
 	amount.ClearTextOnFocus = false
-	local setCash = widget("TextButton", panel, "SetCash", UDim2.fromOffset(274, 40), UDim2.fromOffset(13, 141))
-	setCash.Text = "Set cash"
-	setCash.BackgroundColor3 = Color3.fromRGB(100, 176, 89)
-	local wipe = widget("TextButton", panel, "WipeProgress", UDim2.fromOffset(274, 36), UDim2.fromOffset(13, 187))
+	local currencyButtons = {}
+	for index, entry in {{"SetCash", "Set cash"}, {"AddCash", "Add cash"}, {"SetShards", "Set shards"}, {"AddShards", "Add shards"}} do
+		local x = if index % 2 == 1 then 13 else 154
+		local y = if index <= 2 then 141 else 185
+		local button = widget("TextButton", panel, entry[1], UDim2.fromOffset(133, 38), UDim2.fromOffset(x, y))
+		button.Text = entry[2]
+		button.BackgroundColor3 = Color3.fromRGB(100, 176, 89)
+		currencyButtons[entry[1]] = button
+	end
+	local exclusive = widget("TextButton", panel, "Exclusive", UDim2.fromOffset(274, 38), UDim2.fromOffset(13, 230))
+	exclusive.TextSize = 13
+	local quantity = widget("TextBox", panel, "Quantity", UDim2.fromOffset(94, 38), UDim2.fromOffset(13, 275))
+	quantity.PlaceholderText = "Quantity"
+	quantity.PlaceholderColor3 = username.PlaceholderColor3
+	quantity.Text = "1"
+	quantity.ClearTextOnFocus = false
+	local giveExclusive = widget("TextButton", panel, "GiveExclusive", UDim2.fromOffset(172, 38), UDim2.fromOffset(115, 275))
+	giveExclusive.Text = "Give exclusive"
+	giveExclusive.BackgroundColor3 = Color3.fromRGB(122, 87, 191)
+	local packOne = widget("TextButton", panel, "PackOne", UDim2.fromOffset(133, 38), UDim2.fromOffset(13, 320))
+	packOne.Text = "Give 1x pack"
+	packOne.BackgroundColor3 = Color3.fromRGB(79, 132, 196)
+	local packTen = widget("TextButton", panel, "PackTen", UDim2.fromOffset(133, 38), UDim2.fromOffset(154, 320))
+	packTen.Text = "Give 10x pack"
+	packTen.BackgroundColor3 = Color3.fromRGB(79, 132, 196)
+	local wipe = widget("TextButton", panel, "WipeProgress", UDim2.fromOffset(274, 36), UDim2.fromOffset(13, 367))
 	wipe.Text = "Wipe progress"
 	wipe.BackgroundColor3 = Color3.fromRGB(177, 66, 72)
-	local status = widget("TextLabel", panel, "Status", UDim2.fromOffset(274, 42), UDim2.fromOffset(13, 228))
+	local status = widget("TextLabel", panel, "Status", UDim2.fromOffset(274, 52), UDim2.fromOffset(13, 409))
 	status.BackgroundTransparency = 1
 	status.TextWrapped = true
 	status.TextSize = 12
@@ -86,15 +110,44 @@ local function showPanel()
 		end
 		return target
 	end
-	setCash.Activated:Connect(function()
+	local function grant(payload)
 		local target = getTarget()
-		local value = tonumber(amount.Text)
-		if not target or not value or value ~= value or value % 1 ~= 0 or value < 0 or value > 1000000000 then
-			status.Text = "Enter an online username and a whole amount from 0 to 1,000,000,000."
+		if not target then
+			status.Text = "Enter the exact username of a player in this server."
 			return
 		end
-		action:FireServer("AdminSetCash", target.UserId, value)
+		status.Text = "Sending request..."
+		action:FireServer("AdminGrant", target.UserId, payload, HttpService:GenerateGUID(false))
+	end
+	for kind, button in currencyButtons do
+		button.Activated:Connect(function()
+			local value = tonumber(amount.Text)
+			if not value or value ~= value or value % 1 ~= 0 or value < 0 or value > 1e100 then
+				status.Text = "Enter a nonnegative whole currency amount."
+				return
+			end
+			grant({kind = kind, amount = value})
+		end)
+	end
+	local rarity = 1
+	local function updateExclusive()
+		exclusive.Text = "Exclusive: " .. ReleaseBox.rewards[rarity].name .. "  >"
+	end
+	exclusive.Activated:Connect(function()
+		rarity = rarity % #ReleaseBox.rewards + 1
+		updateExclusive()
 	end)
+	updateExclusive()
+	giveExclusive.Activated:Connect(function()
+		local count = tonumber(quantity.Text)
+		if not count or count % 1 ~= 0 or count < 1 or count > 1000 then
+			status.Text = "Enter an exclusive quantity from 1 to 1,000."
+			return
+		end
+		grant({kind = "Exclusive", rarity = rarity, amount = count})
+	end)
+	packOne.Activated:Connect(function() grant({kind = "Pack", amount = 1}) end)
+	packTen.Activated:Connect(function() grant({kind = "Pack", amount = 10}) end)
 	local pendingWipeUserId
 	local wipeConfirmationId = 0
 	wipe.Activated:Connect(function()

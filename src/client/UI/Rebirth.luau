@@ -146,7 +146,7 @@ function Rebirth.create(root, toggle, wallet)
 	local benefits = label(card, "Benefits", "BENEFITS:", 85, 181, 310, 39, 35, Enum.Font.LuckiestGuy, 36)
 	benefits.TextXAlignment = Enum.TextXAlignment.Left
 	for index, copy in {
-		"Reset cash, all shards, and regular brainrots",
+		"Reset cash, shards, sell speed, and regular brainrots",
 		"Keep exclusive brainrots and collected index rewards",
 	} do
 		local line = label(card, "Benefit" .. index, "•  " .. string.upper(copy), 21, 231 + (index - 1) * 30, 856, 30, 35, Enum.Font.LuckiestGuy, 28)
