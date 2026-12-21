@@ -235,6 +235,7 @@ end
 
 --[[ Styles the existing environment after the gameplay plots are resolved. ]]
 function EnvironmentStyle.apply(world, plots)
+	if world:GetAttribute("EnvironmentAuthored") == true then return end
 	styleSky()
 	local district = world:FindFirstChild("Shardworks")
 	local avenues = {}

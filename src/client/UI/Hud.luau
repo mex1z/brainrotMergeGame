@@ -30,12 +30,7 @@ local chestColors = {
 	Color3.fromHex("#FFAD45"),
 	Color3.fromHex("#FF668A"),
 }
-local chestHeadingGradient = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, chestColors[1]),
-	ColorSequenceKeypoint.new(0.29327, gradientWhite),
-	ColorSequenceKeypoint.new(0.60577, chestColors[1]),
-	ColorSequenceKeypoint.new(1, gradientWhite),
-})
+local chestHeadingGradients = {}
 local chestTierGradients = {}
 local chestRewardGradients = {}
 
@@ -209,7 +204,7 @@ local function chestPanel(root, leftRail)
 	local rewardTitle = text(window, "RewardHeading", "POSSIBLE REWARDS", UDim2.fromOffset(216, 26), UDim2.fromOffset(10, 91), 24, gradientWhite, false)
 	rewardTitle.Font = Enum.Font.LuckiestGuy
 	rewardTitle.ZIndex = 4
-	chestTextGradient(rewardTitle, chestHeadingGradient)
+	local headingGradient = chestTextGradient(rewardTitle, chestHeadingGradients[1])
 	local tier = text(window, "Tier", "", UDim2.fromOffset(88, 26), UDim2.fromOffset(226, 91), 24, gradientWhite, false)
 	tier.Font = Enum.Font.LuckiestGuy
 	tier.TextXAlignment = Enum.TextXAlignment.Center
@@ -269,7 +264,11 @@ local function chestPanel(root, leftRail)
 	discardLabel.ZIndex = 5
 	MenuMotion.button(overlay, discard)
 
-	return {badge = badge, count = count, overlay = overlay, close = close, status = status, unlock = unlock, unlockLabel = unlockLabel, discard = discard, tier = tier, tierGradient = tierGradient, rows = rows}
+	return {
+		badge = badge, count = count, overlay = overlay, close = close, status = status,
+		unlock = unlock, unlockLabel = unlockLabel, discard = discard, tier = tier, rows = rows,
+		headingGradient = headingGradient, tierGradient = tierGradient,
+	}
 end
 
 
@@ -548,6 +547,7 @@ end
 --[[ Displays the current box's tier, price, and reward odds. ]]
 function Hud.setChest(chest, config, tier)
 	chest.tier.Text = "TIER " .. tier
+	chest.headingGradient.Color = chestHeadingGradients[tier]
 	chest.tierGradient.Color = chestTierGradients[tier]
 	chest.unlockLabel.Text = "UNLOCK  ·  $" .. Currency.format(config.price)
 	for index, reward in config.rewards do
@@ -562,6 +562,12 @@ end
 
 -- // INITIALIZATION // --
 for tier, color in chestColors do
+	chestHeadingGradients[tier] = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, color),
+		ColorSequenceKeypoint.new(0.29327, gradientWhite),
+		ColorSequenceKeypoint.new(0.60577, color),
+		ColorSequenceKeypoint.new(1, gradientWhite),
+	})
 	chestTierGradients[tier] = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, color),
 		ColorSequenceKeypoint.new(0.625, gradientWhite),

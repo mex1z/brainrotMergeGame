@@ -15,11 +15,13 @@ local steps = {
 }
 
 -- // FUNCTIONS // --
---[[ Adds a rounded outline to tutorial art. ]]
+--[[ Adds an outline to tutorial art. ]]
 local function outline(item, color, thickness, radius)
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(radius, 0)
-	corner.Parent = item
+	if radius > 0 then
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(radius, 0)
+		corner.Parent = item
+	end
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Color = color
@@ -109,7 +111,7 @@ local function createCard(hud)
 	local width = Instance.new("UISizeConstraint")
 	width.MaxSize = Vector2.new(405, 130)
 	width.Parent = card
-	outline(card, teal, 2, 0.13)
+	outline(card, teal, 2, 0)
 
 	local title = label(card, "Title", "FIRST MERGE", UDim2.fromScale(0.69, 0.30), UDim2.fromScale(0.055, 0.09), teal, 17)
 	title.TextXAlignment = Enum.TextXAlignment.Left
@@ -117,26 +119,14 @@ local function createCard(hud)
 	message.TextWrapped = true
 	message.TextXAlignment = Enum.TextXAlignment.Left
 	local skip = button(card, "SkipTutorial", "Skip", UDim2.fromScale(0.19, 0.40), UDim2.fromScale(0.76, 0.055), cream)
-	local no = choice(hud.recycle.close, card, "DeclineTutorial", "NO", UDim2.fromScale(0.19, 0.32), UDim2.fromScale(0.76, 0.07))
+	local no = choice(hud.recycle.close, card, "DeclineTutorial", "NO", UDim2.fromScale(0.19, 0.31), UDim2.fromScale(0.755, 0.605))
 	local yes = choice(hud.recycle.confirm, card, "StartTutorial", "SHOW ME", UDim2.fromScale(0.33, 0.31), UDim2.fromScale(0.055, 0.605))
 	card.Parent = root
 	return { frame = card, title = title, message = message, start = yes, decline = no, skip = skip }
 end
 
---[[ Shows the purchase target and offers on-demand plot directions. ]]
-local function createPurchaseGuide(purchase)
-	local toggle = button(purchase, "ShowPlotButtons", "Show Buttons", UDim2.fromOffset(119, 38), UDim2.new(0.985, 0, 0, -7), teal)
-	toggle.AnchorPoint = Vector2.new(1, 1)
-	toggle.Visible = false
-
-	local tip = label(toggle, "FirstMergeHint", "First merge! Use Show Buttons anytime.", UDim2.fromOffset(218, 42), UDim2.new(1, 0, 0, -6), cream, 15)
-	tip.AnchorPoint = Vector2.new(1, 1)
-	tip.BackgroundTransparency = 0.04
-	tip.BackgroundColor3 = ink
-	tip.TextWrapped = true
-	tip.Visible = false
-	outline(tip, yellow, 1.5, 0.20)
-
+--[[ Marks the purchase control during its tutorial step. ]]
+local function createPurchaseFocus(purchase)
 	local focus = Instance.new("Frame")
 	focus.Name = "TutorialBuyHighlight"
 	focus.Size = UDim2.fromOffset(245, 60)
@@ -146,7 +136,7 @@ local function createPurchaseGuide(purchase)
 	focus.ZIndex = 12
 	outline(focus, yellow, 4, 0.28)
 	focus.Parent = purchase
-	return { toggle = toggle, tip = tip, focus = focus }
+	return focus
 end
 
 --[[ Connects the local tutorial to confirmed progress and plot ownership. ]]
@@ -154,20 +144,13 @@ function Onboarding.create(player, hud, remote)
 	local markers = PlotButtonMarkers.create(player)
 	local card = createCard(hud)
 	local purchase = hud.purchase.frame
-	local guide = createPurchaseGuide(purchase)
-	local showAll = false
-	local previousStep
-	local showTip, tipScheduled = false, false
-	local alive = true
+	local purchaseFocus = createPurchaseFocus(purchase)
 
 	local function refresh()
 		local step = player:GetAttribute("OnboardingStep")
 		local lesson = steps[step]
 		local offering = step == "Offer"
-		local finished = step == "Complete" or step == "Skipped"
 		local visible = hud.gui.Enabled and purchase.Visible
-		if step == "Complete" and steps[previousStep] then showTip = true end
-		previousStep = step
 		card.frame.Visible = visible and (offering or lesson ~= nil)
 		card.frame.Size = UDim2.new(0.72, 0, 0, if offering then 119 else 83)
 		card.title.Text = if lesson then "FIRST MERGE  " .. lesson.number .. "/5" else "FIRST MERGE"
@@ -182,33 +165,14 @@ function Onboarding.create(player, hud, remote)
 		else
 			card.message.Text = if lesson then lesson.message else "Want help with your first merge?"
 		end
-		guide.focus.Visible = visible and step == "Buy"
-		guide.toggle.Visible = finished
-		guide.toggle.Text = if showAll then "Hide Buttons" else "Show Buttons"
-		guide.toggle.BackgroundColor3 = if showAll then yellow else teal
-		guide.tip.Visible = visible and finished and showTip
-		markers.set(if visible and lesson then lesson.target else nil, visible and finished and showAll)
-
-		if guide.tip.Visible and not tipScheduled then
-			tipScheduled = true
-			task.delay(5.5, function()
-				if not alive then return end
-				tipScheduled = false
-				if hud.gui.Enabled and purchase.Visible then showTip = false end
-				refresh()
-			end)
-		end
+		purchaseFocus.Visible = visible and step == "Buy"
+		markers.set(if visible and lesson then lesson.target else nil, visible and not lesson)
 	end
 
 	card.start.Activated:Connect(function() remote:FireServer("Start") end)
 	for _, skip in { card.decline, card.skip } do
 		skip.Activated:Connect(function() remote:FireServer("Skip") end)
 	end
-	guide.toggle.Activated:Connect(function()
-		showAll = not showAll
-		showTip = false
-		refresh()
-	end)
 	local connections = {
 		player:GetAttributeChangedSignal("OnboardingStep"):Connect(refresh),
 		player:GetAttributeChangedSignal("OnboardingBuys"):Connect(refresh),
@@ -216,7 +180,6 @@ function Onboarding.create(player, hud, remote)
 		purchase:GetPropertyChangedSignal("Visible"):Connect(refresh),
 	}
 	hud.gui.Destroying:Once(function()
-		alive = false
 		for _, connection in connections do connection:Disconnect() end
 		markers.destroy()
 	end)

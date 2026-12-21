@@ -20,6 +20,9 @@ local assets = {
 	closeGradient = "rbxassetid://116539994634771",
 	ray = "rbxassetid://133299134587213",
 	header = "rbxassetid://93673240705543",
+	title = "rbxassetid://92905624922067",
+	streakTitle = "rbxassetid://90651404930057",
+	claim = "rbxassetid://81532685212109",
 	gift = "rbxassetid://111220133881153",
 	toggle = "rbxassetid://84492419280177",
 	coin = "rbxassetid://85780481775634",
@@ -36,9 +39,9 @@ local displayFont = Enum.Font.LuckiestGuy
 local detailFont = Enum.Font.GothamMedium
 local windowPosition = UDim2.fromScale(0.5, 487 / 1080)
 local designMilestones = {
-	[3] = { background = "#3A2936", header = "#A04728", tile = "#513324", accent = "#FFAB56" },
-	[7] = { background = "#342A43", header = "#624699", tile = "#46345E", accent = "#BBABFF" },
-	[30] = { background = "#402D31", header = "#A76B20", tile = "#604026", accent = "#FFD36B" },
+	[3] = { background = "#3A2936", header = "rbxassetid://99987602905954", tile = "#513324", accent = "#FFAB56" },
+	[7] = { background = "#342A43", header = "rbxassetid://134408762418193", tile = "#46345E", accent = "#BBABFF" },
+	[30] = { background = "#402D31", header = "rbxassetid://86750733934752", tile = "#604026", accent = "#FFD36B" },
 }
 
 -- // FUNCTIONS // --
@@ -122,11 +125,9 @@ local function buildHeader(window)
 	surface(header, "#8F3F3F", 166 / 255, 6, Color3.new(0, 0, 0))
 	local face = image(header, "Gradient", assets.header, 0, 0, 876, 90)
 	studs(face, 0.5, 90)
-	local title = label(header, "Title", "DAILY REWARDS", 108, 13, 705, 64, Enum.Font.Arcade, 80, cream)
-	title.TextScaled = false
-	title.TextSize = 88
-	title.TextStrokeTransparency = 0
-	local gift = image(header, "Gift", assets.gift, -35, -21, 165, 165)
+	local title = image(header, "Title", assets.title, 105, 10, 711, 72)
+	title.ZIndex = face.ZIndex + 2
+	local gift = image(header, "Gift", assets.gift, -35, -47, 165, 165)
 	gift.ZIndex = title.ZIndex + 1
 	MenuMotion.icon(window, gift, gift)
 
@@ -156,17 +157,17 @@ local function buildClaim(window, body)
 	local left = Enum.TextXAlignment.Left
 	label(area, "Today", "TODAY’S REWARD", 146, 36, 468, 24, displayFont, 22, gold, left)
 	local amount = label(area, "RewardAmount", rewardText(DailyRewards.rewards.normal) or "COMING SOON", 146, 64, 468, 56, displayFont, 54, cream, left)
-	local button = place(area, "TextButton", "ClaimReward", 634, 31.5, 253, 63)
-	button.Text = ""
+	local button = place(area, "ImageButton", "ClaimReward", 634, 31.5, 253, 63)
+	button.Image = assets.claim
 	button.AutoButtonColor = false
 	button.Interactable = false
-	surface(button, "#74E320", 1, 4, Color3.fromHex("#141216"))
-	local shade = place(button, "Frame", "BottomEdge", 0, 57, 253, 6)
-	surface(shade, "#141216", 1)
-	studs(button, 0.56, 63.5)
-	local title = label(button, "Title", "LOADING…", 6, 0, 241, 58, displayFont, 32, cream)
+	surface(button, "#141216", 1)
+	local title = label(button, "Title", "LOADING…", 20, 12, 213, 35, displayFont, 32, cream)
+	title.TextScaled = false
+	title.TextSize = 32
+	title.TextWrapped = false
 	title.TextStrokeTransparency = 0
-	local detail = label(area, "ClaimStatus", "", 626, 102, 269, 33, detailFont, 17, muted)
+	local detail = label(area, "ClaimStatus", "", 649, 102.5, 223, 22, detailFont, 17, muted)
 	MenuMotion.button(window, button)
 	return { button = button, title = title, detail = detail, amount = amount, pulse = MenuMotion.pulse(coin) }
 end
@@ -177,17 +178,14 @@ local function buildMilestone(list, day)
 	local card = place(list, "Frame", "Day" .. day, 0, 0, 294.333, 198)
 	card.LayoutOrder = day
 	surface(card, style.background, 0.5, 3, if day == 30 then Color3.fromHex("#DA9B41") else ink)
-	local header = place(card, "Frame", "Header", 6, 6, 282.333, 42)
-	surface(header, style.header, 1)
-	studs(header, if day >= 30 then 0.58 else 0.4, 90)
+	local header = image(card, "Header", style.header, 3, 3, 288.333, 45)
 	local left, right = Enum.TextXAlignment.Left, Enum.TextXAlignment.Right
 	local accent = Color3.fromHex(style.accent)
-	local title = label(header, "Milestone", day .. " DAY STREAK", 11, 0, 166, 42, displayFont, 23, cream, left)
+	local title = label(header, "Milestone", day .. " DAY STREAK", 14, 3, 260.333, 42, displayFont, 23, cream, left)
+	title.TextScaled = false
+	title.TextSize = 23
+	title.TextWrapped = false
 	title.TextStrokeTransparency = 0
-	if day == 30 then
-		local badge = label(header, "Legendary", "LEGENDARY", 181, 9, 91, 23, detailFont, 12, Color3.fromHex("#43250F"))
-		surface(badge, "#FFDA86", 1, 1, Color3.fromHex("#5E3920"))
-	end
 
 	local tile = place(card, "Frame", "RewardIcon", 19, 61, 56, 56)
 	surface(tile, style.tile, 1, 2)
@@ -221,11 +219,14 @@ end
 local function buildStreak(body)
 	local section = place(body, "Frame", "Streak", 29, 207, 911, 274)
 	local left = Enum.TextXAlignment.Left
-	label(section, "Title", "STREAK REWARDS", 0, 0, 367, 38, Enum.Font.Arcade, 38, cream, left)
+	local title = image(section, "Title", assets.streakTitle, -3, -3, 373, 44)
+	title.ZIndex = section.ZIndex + 3
 	label(section, "Rule", "Claim every day to keep your streak.", 0, 41, 280, 19, detailFont, 16, muted, left)
 	local badge = place(section, "Frame", "CurrentStreak", 675, 7.5, 236, 45)
 	surface(badge, "#362639", 0.5, 3, Color3.fromHex("#130C17"))
 	local badgeTitle = label(badge, "Title", "CURRENT STREAK", 13, 0, 130, 45, detailFont, 13, muted)
+	badgeTitle.TextScaled = false
+	badgeTitle.TextSize = 13
 	badgeTitle.TextWrapped = false
 	local streak = label(badge, "Days", "0 DAYS", 149, 0, 73, 45, displayFont, 23, gold)
 	local list = place(section, "ScrollingFrame", "Milestones", -3, 73, 917, 204)
@@ -314,7 +315,7 @@ function DailyRewardsWindow.create(playerGui)
 	scale.Parent = window
 	local function fit()
 		local viewport = root.AbsoluteSize
-		local design = if viewport.X < viewport.Y then Vector2.new(969 / 0.94, 606 / 0.74) else Vector2.new(1669, 1080)
+		local design = if viewport.X < viewport.Y then Vector2.new(1004 / 0.94, 653 / 0.74) else Vector2.new(1669, 1080)
 		scale.Scale = math.max(0.01, math.min(viewport.X / design.X, viewport.Y / design.Y))
 	end
 
@@ -339,7 +340,7 @@ function DailyRewardsWindow.create(playerGui)
 			if showRays then spin:Play() else spin:Cancel() end
 		end
 		claim.button.Interactable = ready or retry
-		claim.button.BackgroundColor3 = Color3.fromHex(if ready or retry then "#74E320" else "#5E5863")
+		claim.button.ImageTransparency = if ready or retry then 0 else 0.58
 		claim.title.Text = if submittingUntil then "SAVING…"
 			elseif retry then "RETRY SAVE"
 			elseif not status then "LOADING…"

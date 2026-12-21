@@ -1,7 +1,6 @@
 -- // VARIABLES // --
 local PlotButtonMarkers = {}
 
-local ink = Color3.fromRGB(24, 31, 49)
 local white = Color3.fromRGB(255, 255, 255)
 local ownerAttribute = "PlotOwnerUserId"
 local capName = "Meshes/Button2"
@@ -11,10 +10,10 @@ local targets = {
 	{ key = "Sell", name = "SellButton", label = "Sell", color = Color3.fromRGB(255, 112, 103), height = 2.1, legacy = "ActionLabel" },
 	{ key = "Claim", name = "ClaimButton", label = "Claim", color = Color3.fromRGB(154, 244, 131), height = 1.65, legacy = "ActionLabel" },
 	{ key = "Merge", name = "MergeButton", label = "Merge", color = Color3.fromRGB(211, 157, 255), height = 2.2, legacy = "ActionLabel" },
-	{ key = "Upgrades", name = "UpgradesButton", label = "Upgrades", color = Color3.fromRGB(141, 211, 255), height = 2.3, legacy = "ActionLabel" },
-	{ key = "BuyTier", name = "BuyTierButton", label = "Buy Tier", color = Color3.fromRGB(137, 249, 232), height = 2.2, legacy = "BuyTierLabel" },
-	{ key = "AutoClaim", name = "AutoClaimButton", label = "Auto-claim", color = Color3.fromRGB(255, 226, 118), height = 3.25, legacy = "ActionLabel" },
-	{ key = "SellMultiplier", name = "SellMultiplierButton", label = "Sell Boost", color = Color3.fromRGB(255, 194, 105), height = 3.25, legacy = "ActionLabel" },
+	{ key = "Upgrades", name = "UpgradesButton", label = "Upgrades", color = Color3.fromRGB(141, 211, 255), height = 2.3, legacy = "ActionLabel", liveLabel = true },
+	{ key = "BuyTier", name = "BuyTierButton", label = "Upgrade", size = UDim2.fromOffset(186, 61), color = Color3.fromRGB(137, 249, 232), height = 4.5, legacy = "BuyTierLabel", liveLabel = true, richText = true },
+	{ key = "AutoClaim", name = "AutoClaimButton", label = "Auto-claim", color = Color3.fromRGB(255, 226, 118), height = 3.25, legacy = "ActionLabel", liveLabel = true },
+	{ key = "SellMultiplier", name = "SellMultiplierButton", label = "Sell Boost", color = Color3.fromRGB(255, 194, 105), height = 3.25, legacy = "ActionLabel", liveLabel = true },
 }
 
 -- // FUNCTIONS // --
@@ -27,7 +26,7 @@ local function findPad(plot, target)
 	return if cap and cap:IsA("BasePart") then cap else nil
 end
 
---[[ Adds a temporary outline and short world label to a target. ]]
+--[[ Adds an outline and a world label to a target. ]]
 local function createMarker(folder, target, pad)
 	local outline = Instance.new("Highlight")
 	outline.Name = target.key .. "Outline"
@@ -42,7 +41,7 @@ local function createMarker(folder, target, pad)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = target.key .. "Guide"
 	gui.Adornee = pad
-	gui.Size = UDim2.fromOffset(math.max(60, #target.label * 8 + 20), 34)
+	gui.Size = target.size or (if target.liveLabel then UDim2.fromOffset(112, 49) else UDim2.fromOffset(math.max(60, #target.label * 8 + 20), 34))
 	gui.AlwaysOnTop = false
 	gui.MaxDistance = markerDistance
 	gui.LightInfluence = 0
@@ -60,11 +59,14 @@ local function createMarker(folder, target, pad)
 	local label = Instance.new("TextLabel")
 	label.Name = "Label"
 	label.Size = UDim2.new(1, 0, 1, -8)
-	label.BackgroundColor3 = ink
+	label.BackgroundColor3 = Color3.new(0, 0, 0)
+	label.BackgroundTransparency = 0.25
 	label.BorderSizePixel = 0
+	label.RichText = target.richText == true
 	label.Text = target.label
 	label.TextColor3 = white
-	label.TextSize = 15
+	label.TextSize = if target.liveLabel then 13 else 15
+	label.TextWrapped = target.liveLabel == true
 	label.Font = Enum.Font.GothamBold
 	label.ZIndex = 2
 
@@ -79,27 +81,47 @@ local function createMarker(folder, target, pad)
 	label.Parent = gui
 	gui.Parent = folder
 
-	return { pad = pad, outline = outline, gui = gui }
+	return { pad = pad, outline = outline, gui = gui, label = label }
+end
+
+--[[ Keeps the styled label current with the original button's details. ]]
+local function updateCaption(entry, target)
+	local text = entry.legacyText and entry.legacyText.Text or ""
+	entry.label.Text = if text ~= "" then text else target.label
 end
 
 --[[ Restores the original world label when a guide is removed. ]]
 local function restoreLegacy(entry)
+	if entry.legacyConnection then entry.legacyConnection:Disconnect() end
 	if entry.legacy and entry.legacy.Parent and entry.legacyWasEnabled then
 		entry.legacy.Enabled = true
 	end
+	entry.legacyText = nil
+	entry.legacyConnection = nil
 	entry.legacy = nil
 	entry.legacyWasEnabled = nil
 end
 
 --[[ Keeps an authored label from drawing underneath the guide. ]]
-local function muteLegacy(entry, name)
-	local legacy = entry.pad:FindFirstChild(name)
-	if legacy == entry.legacy then return end
+local function muteLegacy(entry, target)
+	local legacy = entry.pad:FindFirstChild(target.legacy)
+	local source = if target.liveLabel and legacy then legacy:FindFirstChildOfClass("TextLabel") else nil
+	if legacy == entry.legacy and source == entry.legacyText then
+		if target.liveLabel then updateCaption(entry, target) end
+		return
+	end
 	restoreLegacy(entry)
 	if legacy and legacy:IsA("BillboardGui") then
 		entry.legacy = legacy
 		entry.legacyWasEnabled = legacy.Enabled
 		legacy.Enabled = false
+	end
+	if target.liveLabel then
+		entry.legacyText = source
+		if source then
+			entry.legacyConnection = source:GetPropertyChangedSignal("Text"):Connect(function() updateCaption(entry, target) end)
+		end
+		updateCaption(entry, target)
 	end
 end
 
@@ -115,6 +137,7 @@ local function affectsMarkers(item)
 	if item.Name == capName then return true end
 	for _, target in targets do
 		if item.Name == target.name or item.Name == target.legacy then return true end
+		if target.liveLabel and item:IsA("TextLabel") and item.Parent and item.Parent.Name == target.legacy then return true end
 	end
 	return false
 end
@@ -165,7 +188,7 @@ local function refresh(state)
 		end
 		local height = if state.stepTarget then math.max(target.height, 2.65) else target.height
 		entry.gui.StudsOffsetWorldSpace = Vector3.new(0, height + pad.Size.Y * 0.5, 0)
-		muteLegacy(entry, target.legacy)
+		muteLegacy(entry, target)
 	end
 end
 

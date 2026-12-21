@@ -15,6 +15,7 @@ local DailyRewards = require(ReplicatedStorage.Shared.Modules.DailyRewards)
 local Currency = require(ReplicatedStorage.Shared.Modules.Currency)
 local Map = require(script.Systems.TycoonMap)
 local EnvironmentStyle = require(script.Systems.EnvironmentStyle)
+local EnvironmentCollision = require(script.Systems.EnvironmentCollision)
 local Passes = require(script.Services.Passes)
 local ShardPhysics = require(script.Systems.ShardPhysics)
 local PlayerData = require(script.Data.PlayerData)
@@ -45,14 +46,16 @@ local groundedClearances = {
 	["Ballerino Lololo"] = 0.36,
 	["Orangutini Ananassini"] = 0.54,
 }
-local plots = Map.load(workspace, Board.capacity, #Board.tiers)
+local plots = Map.load(workspace, Board.capacity, #Board.tiers, tierColors)
 EnvironmentStyle.apply(workspace, plots)
+EnvironmentCollision.apply(workspace)
 for _, plot in plots do
 	Map.updateBuyTier(plot, Board.tiers[1], Board.tiers[2])
 end
 
 local remotes = ReplicatedStorage.Shared.Remotes
 local onboardingRemote = remotes.Onboarding
+local returnToPlot = remotes.ReturnToPlot
 local dropVisuals = remotes.DropVisuals
 local cashPurchaseVisual = remotes.CashPurchaseVisual
 local action = remotes.BoardAction
@@ -639,7 +642,7 @@ local function join(player)
 		plot = plot, board = profile.Data.board, profile = profile, loot = loot, shardPhysics = ShardPhysics.new(plot, loot),
 		nextDrop = {},
 		cashPurchaseEffects = {},
-		lastBuy = -math.huge, lastUpgrade = -math.huge, onMerge = false,
+		lastBuy = -math.huge, onMerge = false,
 		nextClaimAt = 0,
 		stepButtonStates = {},
 		afkLastActivity = os.clock(),
@@ -661,34 +664,7 @@ local function join(player)
 	session.multiplierLevel = 0
 	updatePassLabels(session)
 	task.spawn(loadPasses, player, session)
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.ObjectText = "Sell Speed"
-	prompt.RequiresLineOfSight = false
-	prompt.ActionText = "+" .. Currency.format(Board.upgradeGain(session.board)) .. " shard/s   $" .. Currency.format(Board.upgradeCost(session.board))
-	prompt.Parent = plot.upgrades
-	session.upgradePrompt = prompt
-	prompt.Triggered:Connect(function(visitor)
-		if visitor ~= player or sessions[player] ~= session or not session.profile:IsActive() then return end
-		local now = os.clock()
-		if now - session.lastUpgrade < 0.25 then return end
-		session.lastUpgrade = now
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not root or not humanoid or humanoid.Health <= 0
-			or (root.Position - plot.upgrades.Position).Magnitude > prompt.MaxActivationDistance + 2 then return end
-		local board = session.board
-		local cost = Board.upgradeCost(board)
-		if board.cash < cost then
-			action:FireClient(player, "Need $" .. Currency.format(cost - board.cash) .. " more for Sell Speed", false, nil, "Error")
-			return
-		end
-		board.cash -= cost
-		board.sellRate += Board.upgradeGain(board)
-		prompt.ActionText = "+" .. Currency.format(Board.upgradeGain(board)) .. " shard/s   $" .. Currency.format(Board.upgradeCost(board))
-		refreshSale(player, session)
-		action:FireClient(player, "Sell speed upgraded!", false, nil, "Upgrade")
-	end)
+	Map.updateUpgrade(plot, Board.upgradeGain(session.board), Board.upgradeCost(session.board))
 	refreshSale(player,session)
 	for index = 1, Board.capacity do renderSlot(session, index) end
 	for index = 1, #plot.exclusivePads do renderSlot(session, Board.capacity + index) end
@@ -740,6 +716,24 @@ local function join(player)
 	session.characterConnection = player.CharacterAdded:Connect(placeCharacter)
 	if player.Character then task.defer(placeCharacter, player.Character) end
 end
+
+returnToPlot.OnServerEvent:Connect(function(player, ...)
+	if select("#", ...) ~= 0 then return end
+	local session = sessions[player]
+	if not session or not session.profile:IsActive() or session.plot.owner ~= player then return end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local spawn = session.plot.spawn
+	if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 or not spawn:IsDescendantOf(workspace) then return end
+	local now = os.clock()
+	if now - (session.lastPlotReturn or -math.huge) < 1 then return end
+	session.lastPlotReturn = now
+	humanoid.Sit = false
+	character:PivotTo(spawn.CFrame * CFrame.new(0, 4, 0))
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+end)
 
 onboardingRemote.OnServerEvent:Connect(function(player, command)
 	if command ~= "Start" and command ~= "Skip" then return end
@@ -905,10 +899,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 			board.slots = startingBoard.slots
 			board.sellRate = startingBoard.sellRate
 			board.buyTier = 1
-			if session.upgradePrompt then
-				session.upgradePrompt.ActionText = "+" .. Currency.format(Board.upgradeGain(board))
-					.. " shard/s   $" .. Currency.format(Board.upgradeCost(board))
-			end
+			Map.updateUpgrade(session.plot, Board.upgradeGain(board), Board.upgradeCost(board))
 			for index = 1, Board.capacity do
 				renderSlot(session, index)
 			end
@@ -1071,10 +1062,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 		for index = 1, Board.capacity do renderSlot(targetSession, index) end
 		Map.updateMerge(targetSession.plot, targetSession.board.slots, #Board.tiers)
 		Map.updateBuyTier(targetSession.plot, Board.tiers[1], Board.tiers[2])
-		if targetSession.upgradePrompt then
-			targetSession.upgradePrompt.ActionText = "+" .. Currency.format(Board.upgradeGain(targetSession.board))
-				.. " shard/s   $" .. Currency.format(Board.upgradeCost(targetSession.board))
-		end
+		Map.updateUpgrade(targetSession.plot, Board.upgradeGain(targetSession.board), Board.upgradeCost(targetSession.board))
 		refreshSale(target, targetSession)
 		refreshIndex(target, targetSession.board)
 		refreshBuyQuotes(target, targetSession.board)
@@ -1252,6 +1240,18 @@ local function updateInteractions(player, session, position)
 	end
 	session.onSell = sell
 
+	local onUpgrade = position ~= nil and isOnButton(position, session.plot.upgrades)
+	if onUpgrade and not session.onUpgrade then
+		local board = session.board
+		local upgraded, message = Board.upgradeSellSpeed(board)
+		if upgraded then
+			Map.updateUpgrade(session.plot, Board.upgradeGain(board), Board.upgradeCost(board))
+			refreshSale(player, session)
+		end
+		action:FireClient(player, message, false, nil, if upgraded then "Upgrade" else "Error")
+	end
+	session.onUpgrade = onUpgrade
+
 	local onBuyTier = position ~= nil and isOnButton(position, session.plot.buyTierButton)
 	if onBuyTier and not session.onBuyTier then
 		local board = session.board
@@ -1302,7 +1302,6 @@ Players.PlayerRemoving:Connect(function(player)
 	sessions[player] = nil
 	PlayerData.release(player, session.profile)
 	session.characterConnection:Disconnect()
-	session.upgradePrompt:Destroy()
 	session.loot:Destroy()
 	session.plot.catcherStatus.Visible = false
 	for _, pad in session.plot.pads do

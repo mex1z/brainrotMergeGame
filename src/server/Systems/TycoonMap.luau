@@ -7,6 +7,7 @@ local SaleSign = require(script.Parent.SaleSign)
 local Map = {}
 local labelDistances = { Action = 40, Catcher = 34, BuyTier = 44, Premium = 28 }
 local buttonNames = { ["Really red"] = "Sell", ["Lime green"] = "Claim", ["Pastel blue-green"] = "Upgrades" }
+local tierNumerals = { "I", "II", "III", "IV", "V" }
 
 -- // FUNCTIONS // --
 --[[ Makes a nearby plot control or status readable in the world. ]]
@@ -38,6 +39,7 @@ end
 
 --[[ Rebuilds a step button layer while retaining its world placement and interactions. ]]
 local function squareStepLayer(source, studded)
+	if source:IsA("Part") and source.Shape == Enum.PartType.Block then return source end
 	local model = source.Parent
 	local width = math.max(source.Size.X, source.Size.Z)
 	local size = Vector3.new(width, source.Size.Y, width)
@@ -64,18 +66,20 @@ local function squareStepLayer(source, studded)
 	return layer
 end
 
---[[ Removes the original circular trim beneath the Claim button. ]]
-local function removeClaimPlinth(model, claim)
+--[[ Removes the original circular trim beneath the plot buttons. ]]
+local function removeButtonPlinths(model, buttons)
 	local architecture = model:FindFirstChild("Architecture")
 	if not architecture then return end
 	for _, part in architecture:GetChildren() do
 		if part.Name ~= "Button Plinth" or not part:IsA("Part") or part.Shape ~= Enum.PartType.Cylinder then
 			continue
 		end
-		local offset = claim.CFrame:PointToObjectSpace(part.Position)
-		if Vector2.new(offset.X, offset.Z).Magnitude < 1 and offset.Y < 0 and offset.Y >= -1 then
-			part:Destroy()
-			return
+		for _, button in buttons do
+			local offset = button.CFrame:PointToObjectSpace(part.Position)
+			if Vector2.new(offset.X, offset.Z).Magnitude < 1 and offset.Y < 0 and offset.Y >= -1 then
+				part:Destroy()
+				break
+			end
 		end
 	end
 end
@@ -86,6 +90,22 @@ local function createSaleSign(plot)
 	local oldLabel = plot.claim:FindFirstChild("OwnerLabel")
 	if oldLabel then oldLabel:Destroy() end
 	return SaleSign.mount(model, plot.claim)
+end
+
+--[[ Formats a brainrot's tier and stars for the upgrade sign. ]]
+local function tierCaption(tier, colors)
+	local title = "Tier " .. (tierNumerals[tier.tier] or tostring(tier.tier))
+	local color = colors[tier.tier]
+	if color then
+		local highlight = color:Lerp(Color3.new(1, 1, 1), 0.5)
+		local letters = table.create(#title)
+		for index = 1, #title do
+			local tint = highlight:Lerp(color, (index - 1) / (#title - 1))
+			letters[index] = string.format('<font color="#%s">%s</font>', tint:ToHex(), title:sub(index, index))
+		end
+		title = table.concat(letters)
+	end
+	return title .. " " .. string.rep("⭐", tier.stars)
 end
 
 --[[ Creates a fixed piece of plot geometry. ]]
@@ -123,20 +143,27 @@ function Map.updateMerge(plot, slots, maxTier)
 	plot.merge:SetAttribute("MergeAvailable", available)
 end
 
+--[[ Displays the current tier and the next available upgrade. ]]
 function Map.updateBuyTier(plot, currentTier, nextTier)
+	local current = tierCaption(currentTier, plot.tierColors)
 	plot.buyTierLabel.Text = if nextTier
-		then "Upgrade Buy Tier\n" .. currentTier.label .. " → " .. nextTier.label .. "\n$" .. Currency.format(nextTier.unlockPrice)
-		else "Buy Tier • Max\n" .. currentTier.label
+		then "Upgrade\n" .. current .. " → " .. tierCaption(nextTier, plot.tierColors) .. "\n$" .. Currency.format(nextTier.unlockPrice)
+		else "Upgrade\n" .. current .. "\nMax tier"
 end
 
-function Map.load(world, capacity, maxTier)
+--[[ Displays the next sell-speed upgrade. ]]
+function Map.updateUpgrade(plot, gain, cost)
+	plot.upgradeLabel.Text = "Sell Speed\n+" .. Currency.format(gain) .. "/s   $" .. Currency.format(cost)
+end
+
+function Map.load(world, capacity, maxTier, tierColors)
 	local plots = {}
 	for _, model in world:GetChildren() do
 		if model.Name ~= "PLOT" then continue end
 		for _, item in model:GetDescendants() do
 			if item:IsA("BasePart") then item.Anchored = true end
 		end
-		local plot = { model = model, pads = {}, exclusivePads = {}, sides = {}, centers = {}, routes = {} }
+		local plot = { model = model, pads = {}, exclusivePads = {}, sides = {}, centers = {}, routes = {}, tierColors = tierColors }
 		for _, p in model:GetChildren() do
 			if not p:IsA("BasePart") then continue end
 			local role = p:GetAttribute("PlotRole")
@@ -172,6 +199,7 @@ function Map.load(world, capacity, maxTier)
 	end
 	for i, plot in plots do
 		local model, tray = plot.model, plot.tray
+		local authored = model:GetAttribute("MapAuthored") == true
 		local frame = tray.CFrame
 		local function coords(p) return frame:PointToObjectSpace(p.Position) end
 		table.sort(plot.pads, function(a,b)
@@ -251,6 +279,7 @@ function Map.load(world, capacity, maxTier)
 			local cap = button["Meshes/Button2"]
 			plot[string.lower(role)] = cap
 			local actionLabel = label(cap, "ActionLabel", role, labelDistances.Action)
+			if role == "Upgrades" then plot.upgradeLabel = actionLabel end
 			if role == "Claim" then actionLabel.Parent.StudsOffsetWorldSpace = Vector3.new(0, 0.95, 0) end
 		end
 		local merge = model:FindFirstChild("MergeButton")
@@ -283,8 +312,9 @@ function Map.load(world, capacity, maxTier)
 			tierButton.Parent = model
 		end
 		plot.buyTierButton = tierButton["Meshes/Button2"]
-		plot.buyTierButton.Color = Color3.fromRGB(40, 222, 218)
+		if not authored then plot.buyTierButton.Color = Color3.fromRGB(40, 222, 218) end
 		plot.buyTierLabel = label(plot.buyTierButton, "BuyTierLabel", "", labelDistances.BuyTier)
+		plot.buyTierLabel.RichText = true
 		plot.buyTierLabel.TextColor3 = Color3.fromRGB(157, 255, 245)
 		plot.buyTierLabel.TextScaled = true
 		local textLimit = plot.buyTierLabel:FindFirstChildOfClass("UITextSizeConstraint") or Instance.new("UITextSizeConstraint")
@@ -307,7 +337,7 @@ function Map.load(world, capacity, maxTier)
 				button.Parent = model
 			end
 			local cap = button["Meshes/Button2"]
-			cap.Color = Color3.fromRGB(255, 195, 55)
+			if not authored then cap.Color = Color3.fromRGB(255, 195, 55) end
 			plot[config.role] = cap
 			plot[config.role .. "Label"] = label(cap, "ActionLabel", config.text, labelDistances.Premium)
 			plot[config.role .. "Label"].TextWrapped = true
@@ -325,7 +355,7 @@ function Map.load(world, capacity, maxTier)
 			plot[role] = button
 			table.insert(plot.stepButtons, button)
 		end
-		removeClaimPlinth(model, plot.claim)
+		removeButtonPlinths(model, plot.stepButtons)
 		local decoration = model:FindFirstChild("PlotDecoration") or Instance.new("Folder")
 		decoration.Name = "PlotDecoration"
 		decoration.Parent = model
@@ -354,9 +384,11 @@ function Map.load(world, capacity, maxTier)
 			belt.Material = Enum.Material.Metal
 			belt.Color = Color3.fromRGB(75, 86, 102)
 		end
-		local spawn = model:FindFirstChild("PlotSpawn") or Instance.new("SpawnLocation")
+		local spawn = model:FindFirstChild("PlotSpawn")
+		local newSpawn = spawn == nil
+		if not spawn then spawn = Instance.new("SpawnLocation") end
 		spawn.Name = "PlotSpawn"
-		spawn.Size = Vector3.new(4, 0.2, 4)
+		if newSpawn or not authored then spawn.Size = Vector3.new(4, 0.2, 4) end
 		spawn.Anchored = true
 		spawn.CanCollide = false
 		spawn.CanTouch = false
@@ -365,7 +397,9 @@ function Map.load(world, capacity, maxTier)
 		spawn.Neutral = true
 		spawn.Duration = 0
 		-- The catcher faces uphill. Place the spawn on the path immediately downhill.
-		spawn.CFrame = frame * CFrame.new(0, -(tray.Size.Y + spawn.Size.Y) / 2, tray.Size.Z / 2 + 4)
+		if newSpawn or not authored then
+			spawn.CFrame = frame * CFrame.new(0, -(tray.Size.Y + spawn.Size.Y) / 2, tray.Size.Z / 2 + 4)
+		end
 		spawn.Parent = model
 		plot.spawn = spawn
 		plot.vacantLabel = "Plot "..i

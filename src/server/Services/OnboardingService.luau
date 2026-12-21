@@ -26,9 +26,9 @@ local function setStep(player, session, step)
 end
 
 --[[ Finds the appropriate step from the player's current starter resources. ]]
-local function resourceStep(board)
+local function resourceStep(board, collected)
 	if board.queued > 0 or board.ready > 0 then return "Claim" end
-	if board.shards > 0 then return "Sell" end
+	if collected and board.shards > 0 then return "Sell" end
 	return "Collect"
 end
 
@@ -67,7 +67,7 @@ function Onboarding.join(player, session)
 	elseif step == "Buy" or step == "Merge" then
 		updateBuying(player, session)
 	elseif active[step] then
-		local current = resourceStep(board)
+		local current = resourceStep(board, progress.collected or step == "Sell")
 		setStep(player, session, current)
 		if current == "Collect" then advanceDrop(session) end
 	else
@@ -77,9 +77,10 @@ end
 
 --[[ Applies the player's choice about the guide. ]]
 function Onboarding.choose(player, session, command)
-	local step = session.profile.Data.onboarding.step
+	local progress = session.profile.Data.onboarding
+	local step = progress.step
 	if command == "Start" and step == "Offer" then
-		local current = resourceStep(session.board)
+		local current = resourceStep(session.board, progress.collected)
 		if session.board.buyTier ~= starterTier then
 			setStep(player, session, "Skipped")
 		elseif Board.hasMerge(session.board) then
@@ -98,7 +99,13 @@ end
 
 --[[ Advances after a shard has been collected by the server. ]]
 function Onboarding.collected(player, session)
-	if session.profile.Data.onboarding.step ~= "Collect" then return false end
+	local progress = session.profile.Data.onboarding
+	if progress.step == "Offer" then
+		progress.collected = true
+		return false
+	end
+	if progress.step ~= "Collect" then return false end
+	progress.collected = true
 	setStep(player, session, "Sell")
 	return true
 end

@@ -14,13 +14,14 @@ local Index = {}
 local designSize = Vector2.new(969, 606)
 local bookImage = "rbxassetid://139708774639649"
 local studs = "rbxassetid://90209837303824"
-local cardColors = {
-	Color3.fromRGB(255, 72, 72),
-	Color3.fromRGB(0, 187, 255),
-	Color3.fromRGB(62, 234, 45),
-	Color3.fromRGB(106, 66, 255),
-	Color3.fromRGB(255, 217, 0),
+local cardPalette = {
+	{ background = Color3.fromHex("#00FF00"), name = Color3.fromHex("#9EEE86") },
+	{ background = Color3.fromHex("#00BBFF"), name = Color3.fromHex("#86AFEE") },
+	{ background = Color3.fromHex("#4000FF"), name = Color3.fromHex("#A086EE") },
+	{ background = Color3.fromHex("#FFD900"), name = Color3.fromHex("#EEE286") },
+	{ background = Color3.fromHex("#FF0000"), name = Color3.fromHex("#EE8686") },
 }
+local nameHighlight = Color3.fromHex("#FFF9F9")
 
 -- // FUNCTIONS // --
 
@@ -119,10 +120,18 @@ local function buildCard(list, index, form)
 	local card = element("Frame", holder, "Card", UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), 33)
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
 	local animate = animateCard(holder, card, index)
-	local color = cardColors[form.tier]
-	surface(card, color, Color3.new(1, 1, 1), 0.6, 4, 82)
+	local palette = cardPalette[form.tier]
+	surface(card, palette.background, Color3.new(1, 1, 1), 0.6, 4, 82)
 	local name = label(card, "BrainrotName", "???", UDim2.new(1, -24, 0, 53), UDim2.fromOffset(12, 7), 30)
-	name.TextColor3 = color:Lerp(Color3.new(1, 1, 1), 0.48)
+	local gradient = Instance.new("UIGradient")
+	gradient.Name = "NameGradient"
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, palette.name),
+		ColorSequenceKeypoint.new(0.22, palette.name),
+		ColorSequenceKeypoint.new(0.78, nameHighlight),
+		ColorSequenceKeypoint.new(1, nameHighlight),
+	})
+	gradient.Parent = name
 	label(card, "Tier", "TIER " .. form.tier .. "  " .. string.rep("★", form.stars), UDim2.fromScale(1, 0.18), UDim2.fromScale(0, 0.36), 27)
 	local amount = "+" .. Currency.format(Board.discoveryReward(form)) .. " SHARDS"
 	label(card, "DiscoveryReward", string.upper(amount), UDim2.fromScale(1, 0.14), UDim2.fromScale(0, 0.55), 27)

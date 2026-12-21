@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 1254 1254" fill="none">
+  <title>Shardworks crystal shard emblem</title>
+  <defs>
+    <linearGradient id="cyanTop" x1="350" y1="240" x2="760" y2="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#24E5F5"/>
+      <stop offset="0.55" stop-color="#22C9F5"/>
+      <stop offset="1" stop-color="#08A8F4"/>
+    </linearGradient>
+    <linearGradient id="blueTop" x1="650" y1="180" x2="820" y2="525" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#087BF2"/>
+      <stop offset="0.6" stop-color="#0756EB"/>
+      <stop offset="1" stop-color="#1838D8"/>
+    </linearGradient>
+    <linearGradient id="leftFacet" x1="300" y1="420" x2="430" y2="590" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#147AF3"/>
+      <stop offset="1" stop-color="#2630D8"/>
+    </linearGradient>
+    <linearGradient id="midCyan" x1="475" y1="520" x2="830" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#17D7F4"/>
+      <stop offset="0.55" stop-color="#08B5F5"/>
+      <stop offset="1" stop-color="#087DEB"/>
+    </linearGradient>
+    <linearGradient id="midBlue" x1="310" y1="570" x2="850" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#191CCB"/>
+      <stop offset="0.48" stop-color="#1745E5"/>
+      <stop offset="1" stop-color="#075CEB"/>
+    </linearGradient>
+    <linearGradient id="lowerCyan" x1="420" y1="820" x2="800" y2="900" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#12DDF4"/>
+      <stop offset="0.55" stop-color="#0BBDF3"/>
+      <stop offset="1" stop-color="#0878EC"/>
+    </linearGradient>
+    <linearGradient id="lowerBlue" x1="650" y1="740" x2="820" y2="1020" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1238DB"/>
+      <stop offset="0.55" stop-color="#2024D0"/>
+      <stop offset="1" stop-color="#111A9B"/>
+    </linearGradient>
+    <linearGradient id="shardCyan" x1="820" y1="330" x2="940" y2="465" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#27E6F5"/>
+      <stop offset="1" stop-color="#0797ED"/>
+    </linearGradient>
+    <linearGradient id="shardBlue" x1="900" y1="340" x2="870" y2="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0877EB"/>
+      <stop offset="1" stop-color="#1632CF"/>
+    </linearGradient>
+    <linearGradient id="smallCyan" x1="350" y1="690" x2="495" y2="810" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#27E1F4"/>
+      <stop offset="1" stop-color="#079BEF"/>
+    </linearGradient>
+    <linearGradient id="smallBlue" x1="420" y1="730" x2="495" y2="820" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#096FED"/>
+      <stop offset="1" stop-color="#142FCB"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Upper crystal arm -->
+  <path d="M358 394 L875 150 L420 506 Z" fill="url(#cyanTop)"/>
+  <path d="M875 150 L780 410 L420 506 Z" fill="url(#blueTop)"/>
+  <path d="M358 394 L420 506 L289 575 Z" fill="url(#leftFacet)"/>
+
+  <!-- Central crossing arm -->
+  <path d="M420 506 L986 716 L860 742 Z" fill="url(#midCyan)"/>
+  <path d="M289 575 L420 506 L860 742 L750 748 Z" fill="url(#midBlue)"/>
+
+  <!-- Lower crystal arm -->
+  <path d="M520 820 L860 742 L384 1048 Z" fill="url(#lowerCyan)"/>
+  <path d="M860 742 L986 716 L773 900 L384 1048 Z" fill="url(#lowerBlue)"/>
+
+  <!-- Floating upper shard -->
+  <path d="M950 321 L852 373 L816 476 Z" fill="url(#shardCyan)"/>
+  <path d="M950 321 L922 419 L816 476 Z" fill="url(#shardBlue)"/>
+
+  <!-- Floating right-hand shard -->
+  <path d="M632 485 L868 551 L986 716 L904 717 Z" fill="url(#midCyan)"/>
+  <path d="M632 485 L904 717 L986 716 L868 551 Z" fill="url(#blueTop)" opacity="0.72"/>
+
+  <!-- Floating lower-left shard -->
+  <path d="M350 693 L475 717 L511 806 Z" fill="url(#smallCyan)"/>
+  <path d="M350 693 L511 806 L436 814 Z" fill="url(#smallBlue)"/>
+</svg>

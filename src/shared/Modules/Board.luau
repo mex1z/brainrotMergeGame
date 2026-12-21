@@ -167,6 +167,17 @@ function Board.upgradeGain(state)
 	return math.max(1, math.ceil(rate * 0.25))
 end
 
+--[[ Purchases the next sell-speed upgrade when it is affordable. ]]
+function Board.upgradeSellSpeed(state)
+	local cost = Board.upgradeCost(state)
+	if state.cash < cost then
+		return false, "Need $" .. Currency.format(cost - state.cash) .. " more for Sell Speed"
+	end
+	state.cash -= cost
+	state.sellRate += Board.upgradeGain(state)
+	return true, "Sell speed upgraded!"
+end
+
 function Board.upgradeBuyTier(state)
 	local nextIndex = (state.buyTier or 1) + 1
 	local nextTier = Board.tiers[nextIndex]
