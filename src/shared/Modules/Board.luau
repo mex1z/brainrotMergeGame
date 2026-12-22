@@ -65,6 +65,12 @@ function Board.new()
 	return { cash = 0, shards = 0, queued = 0, ready = 0, sellRate = 1, slots = { 1 }, buyTier = 1, chests = {}, discovered = {["1"] = true}, indexClaimed = {} }
 end
 
+--[[ Credits earned shards and preserves their lifetime total. ]]
+function Board.creditShards(state, amount)
+	state.shards += amount
+	state.lifetimeShards = math.min(1e100, (state.lifetimeShards or 0) + amount)
+end
+
 function Board.discover(state, tier)
 	if state.discovered then state.discovered[tostring(tier)] = true end
 	if Board.tiers[tier] and Board.tiers[tier].tier == 5 then state.earnedTier5 = true end

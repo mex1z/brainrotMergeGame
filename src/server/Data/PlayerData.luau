@@ -23,6 +23,10 @@ local function validBoard(board)
 	if board.reborn ~= nil and type(board.reborn) ~= "boolean" then return false end
 	if board.earnedTier5 ~= nil and type(board.earnedTier5) ~= "boolean" then return false end
 	if board.rebirthCount ~= nil and not validInteger(board.rebirthCount, 0, 9_007_199_254_740_991) then return false end
+	if board.bestRebirthCount ~= nil and not validInteger(board.bestRebirthCount, 0, 9_007_199_254_740_991) then return false end
+	if board.lifetimeShards ~= nil and not validInteger(board.lifetimeShards, 0, 1e100) then return false end
+	local bestProduction = board.bestShardProduction
+	if bestProduction ~= nil and (type(bestProduction) ~= "number" or bestProduction ~= bestProduction or bestProduction < 0 or bestProduction > 1e100) then return false end
 	for _, key in {"cash", "shards", "queued", "ready"} do
 		if not validInteger(board[key], 0, 1e100) then return false end
 	end

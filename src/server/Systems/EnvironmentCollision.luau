@@ -18,6 +18,7 @@ local fountainParts = {
 -- // FUNCTIONS // --
 --[[ Makes the world's trees and solid landmarks block characters. ]]
 function EnvironmentCollision.apply(world)
+	if world:GetAttribute("EnvironmentCollisionAuthored") == true then return end
 	for _, item in world:GetDescendants() do
 		if item:IsA("Model") and item.Name == "Orchard Tree" then
 			for _, part in item:GetDescendants() do

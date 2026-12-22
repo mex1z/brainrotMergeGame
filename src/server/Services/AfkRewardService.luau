@@ -1,4 +1,8 @@
 -- // VARIABLES // --
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Board = require(ReplicatedStorage.Shared.Modules.Board)
+
 local AfkRewardService = { idleDelay = 120 }
 local maximumElapsed = 5 * 60 * 60
 local productionFraction = 0.10
@@ -53,7 +57,7 @@ function AfkRewardService.resume(data, now, production, noticeId, rejoining)
 	local amount = math.min(math.floor(state.accrued + 1e-8), math.floor(maximumBalance - data.board.shards))
 	if amount > 0 then
 		state.accrued = math.max(0, state.accrued - amount)
-		data.board.shards += amount
+		Board.creditShards(data.board, amount)
 		state.notice = { id = noticeId, amount = amount + (state.notice and state.notice.amount or 0) }
 	end
 	return amount

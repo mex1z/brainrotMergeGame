@@ -24,6 +24,7 @@ local DailyRewardService = require(script.Services.DailyRewardService)
 local ReleaseRewardService = require(script.Services.ReleaseRewardService)
 local OnboardingService = require(script.Services.OnboardingService)
 local AdminRewardService = require(script.Services.AdminRewardService)
+local LeaderboardService = require(script.Services.LeaderboardService)
 local templates = ServerStorage:WaitForChild("Characters")
 local sessions = {}
 local loading = {}
@@ -255,7 +256,7 @@ local function refreshIndex(player, board, notification)
 		end
 	end
 	if shardsAwarded > 0 then
-		board.shards += shardsAwarded
+		Board.creditShards(board, shardsAwarded)
 		player:SetAttribute("Shards", board.shards)
 		action:FireClient(player, "Index rewards: +" .. Currency.format(shardsAwarded) .. " shards", false)
 	end
@@ -292,9 +293,15 @@ local function shardProduction(player, board)
 	return production
 end
 
-local function refreshBuyQuotes(player, board)
+--[[ Publishes current shard production and records the player's best rate. ]]
+local function refreshProduction(player, board)
 	local production = shardProduction(player, board)
+	board.bestShardProduction = math.max(board.bestShardProduction or 0, production)
 	player:SetAttribute("ShardProduction", production)
+end
+
+local function refreshBuyQuotes(player, board)
+	refreshProduction(player, board)
 	for _, quantity in Board.buyQuantities do
 		player:SetAttribute("BuyCount" .. quantity, Board.quoteBuy(board, quantity))
 	end
@@ -965,7 +972,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 		end
 		renderSlot(session, Board.capacity + slot)
 		refreshBackpack(player, session)
-		player:SetAttribute("ShardProduction", shardProduction(player, session.board))
+		refreshProduction(player, session.board)
 		action:FireClient(player, nil, false, nil, if command == "EquipRelease" then "Buy" else "Sell")
 		return
 	end
@@ -1052,7 +1059,11 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 			action:FireClient(player, "Choose a player with an active profile in this server.", false, "AdminResult")
 			return
 		end
+		local previousBoard = targetSession.board
 		targetSession.board = Board.new()
+		targetSession.board.lifetimeShards = previousBoard.lifetimeShards
+		targetSession.board.bestShardProduction = previousBoard.bestShardProduction
+		targetSession.board.bestRebirthCount = math.max(previousBoard.bestRebirthCount or 0, Board.rebirthMultiplier(previousBoard) - 1)
 		targetSession.profile.Data.board = targetSession.board
 		OnboardingService.retire(target, targetSession)
 		target:SetAttribute("RebirthMultiplier", Board.rebirthMultiplier(targetSession.board))
@@ -1311,6 +1322,7 @@ Players.PlayerRemoving:Connect(function(player)
 	checkpointAfk(player, session, session.profile.Data.afkRewards.idle)
 	session.afkSaveConnection:Disconnect()
 	session.afkSavedConnection:Disconnect()
+	LeaderboardService.record(player, session.board)
 	sessions[player] = nil
 	PlayerData.release(player, session.profile)
 	session.characterConnection:Disconnect()
@@ -1336,6 +1348,7 @@ end)
 
 Players.PlayerAdded:Connect(join)
 for _, player in Players:GetPlayers() do task.spawn(join, player) end
+LeaderboardService.start(workspace, plots, sessions)
 
 local visualClock = 0
 while true do
@@ -1374,7 +1387,7 @@ while true do
 		if #pickups > 0 then dropVisuals:FireClient(player, "Pickup", pickups) end
 		if collected > 0 then
 			local firstPickup = session.board.shards == 0
-			session.board.shards += collected
+			Board.creditShards(board, collected)
 			player:SetAttribute("Shards", session.board.shards)
 			local guided = OnboardingService.collected(player, session)
 			if firstPickup and not guided then action:FireClient(player, "Step on red to start selling", false) end

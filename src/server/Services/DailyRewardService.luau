@@ -37,7 +37,7 @@ function DailyRewardService.claim(data, now, claimId)
 	end
 	if data.board.cash + cash > 1e100 or data.board.shards + shards > 1e100 then return nil, "Balance is full" end
 	data.board.cash += cash
-	data.board.shards += shards
+	Board.creditShards(data.board, shards)
 	local result = { streak = status.nextStreak, rewards = {}, packs = {} }
 	for _, reward in rewards do
 		local granted = reward
