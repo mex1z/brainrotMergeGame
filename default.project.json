@@ -12,8 +12,7 @@
         "$path": "src/loading.client.luau",
         "$attributes": {
           "BrandName": "Shardworks",
-          "LogoImage": "rbxassetid://115520430740342",
-          "PlaceholderLetter": "S"
+          "LogoImage": "rbxassetid://115520430740342"
         }
       }
     },

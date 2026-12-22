@@ -15,6 +15,7 @@ local Currency = require(modules:WaitForChild("Currency"))
 local Hud = require(uiModules:WaitForChild("Hud"))
 local GameSfx = require(uiModules:WaitForChild("GameSfx"))
 local MergeVisuals = require(script:WaitForChild("Controllers"):WaitForChild("MergeVisuals"))
+local PlotFeedback = require(uiModules:WaitForChild("PlotFeedback"))
 local BuyControl = require(uiModules:WaitForChild("BuyControl"))
 local Index = require(uiModules:WaitForChild("Index"))
 local PackOpening = require(uiModules:WaitForChild("PackOpening"))
@@ -74,14 +75,15 @@ local function refresh()
 	if chest then Hud.setChest(ui.chest, chest, chestTier) end
 	ui.chest.status.Text = chestNotice or (if chest and cash < chest.price
 		then "Need $" .. Currency.format(chest.price - cash) .. " more to unlock"
-		else "Keep one pad free for your reward.")
+		else "")
 	ui.chest.status.TextColor3 = if chestNotice or (chest and cash < chest.price)
 		then Color3.fromRGB(255, 130, 116) else Color3.fromRGB(173, 187, 211)
 	local canUnlock = chest ~= nil and cash >= chest.price and chestCount > 0
-	ui.chest.unlock.Active = chest ~= nil and chestCount > 0
-	ui.chest.unlock.Interactable = chest ~= nil and chestCount > 0
+	ui.chest.unlock.Active = canUnlock
+	ui.chest.unlock.Interactable = canUnlock
+	ui.chest.unlock.Selectable = canUnlock
 	ui.chest.unlock.AutoButtonColor = canUnlock
-	ui.chest.unlockLabel.TextTransparency = if canUnlock then 0 else 0.4
+	ui.chest.unlockShade.Visible = not canUnlock
 	ui.chest.unlock:SetAttribute("SuppressTapSound", not canUnlock)
 	ui.shards.Text = Currency.format(shards)
 end
@@ -170,9 +172,10 @@ ui.purchase.buy.Activated:Connect(function()
 end)
 
 local messageId = 0
-action.OnClientEvent:Connect(function(message, merged, event, cue, mergeEffects)
+action.OnClientEvent:Connect(function(message, merged, event, cue, mergeEffects, amount, readout)
 	if cue then GameSfx.play(cue) end
 	if mergeEffects then MergeVisuals.play(mergeEffects) end
+	PlotFeedback.play(ui, event, amount, readout)
 	if event == "RecycleStatus" then
 		ui.recycle.confirm.Interactable = player:GetAttribute("RecycleAvailable") == true
 	end
@@ -184,7 +187,7 @@ action.OnClientEvent:Connect(function(message, merged, event, cue, mergeEffects)
 		ui.chest.unlock.BackgroundColor3 = Color3.fromRGB(255, 100, 90)
 		task.delay(0.35, function()
 			if currentSequence ~= chestErrorSequence or not ui.chest.unlock.Parent then return end
-			TweenService:Create(ui.chest.unlock, TweenInfo.new(0.25), { BackgroundColor3 = Color3.fromRGB(184, 243, 109) }):Play()
+			TweenService:Create(ui.chest.unlock, TweenInfo.new(0.25), { BackgroundColor3 = Color3.new(1, 1, 1) }):Play()
 		end)
 		return
 	end

@@ -6,38 +6,22 @@ Board.shardPrice = 2
 Board.dropInterval = 5
 Board.buyQuantities = { 1, 5, 25, 100 }
 Board.tiers = {
-	{ name = "Avocadini Guffo", label = "Guffo", tier = 1, stars = 1, shards = 1, buyPrice = 10 },
-	{ name = "Avocadorilla", label = "Avocadorilla", tier = 1, stars = 2, shards = 5 },
-	{ name = "Avocadini Antilopini", label = "Avocadini Antilopini", tier = 1, stars = 3, shards = 12 },
-	{ name = "Cacto Hipopotamo", label = "Cacto Hipopotamo", tier = 2, stars = 1, shards = 25 },
-	{ name = "Boneca Ambalabu", label = "Boneca Ambalabu", tier = 2, stars = 2, shards = 50 },
-	{ name = "Bandito Axolito", label = "Bandito Axolito", tier = 2, stars = 3, shards = 100 },
-	{ name = "Orangutini Ananassini", label = "Orangutini Ananassini", tier = 3, stars = 1, shards = 200 },
-	{ name = "Blueberrinni Octopusini", label = "Blueberrinni Octopusini", tier = 3, stars = 2, shards = 400 },
-	{ name = "Ballerina Cappuccina", label = "Ballerina Cappuccina", tier = 3, stars = 3, shards = 800 },
-	{ name = "Ballerino Lololo", label = "Ballerino Lololo", tier = 4, stars = 1, shards = 1500 },
-	{ name = "Bombombini Gusini", label = "Bombombini Gusini", tier = 4, stars = 2, shards = 2800 },
-	{ name = "Bombardini Tortinii", label = "Bombardini Tortinii", tier = 4, stars = 3, shards = 5200 },
-	{ name = "Bombardiro Crocodilo", label = "Bombardiro Crocodilo", tier = 5, stars = 1, shards = 9500 },
-	{ name = "Los Tralaleritos", label = "Los Tralaleritos", tier = 5, stars = 2, shards = 17500 },
-	{ name = "Dragon Cannelloni", label = "Dragon Cannelloni", tier = 5, stars = 3, shards = 32000 },
+	{ name = "Avocadini Guffo", label = "Guffo", tier = 1, stars = 1, shards = 1, buyPrice = 10, unlockPrice = 0 },
+	{ name = "Avocadorilla", label = "Avocadorilla", tier = 1, stars = 2, shards = 4, buyPrice = 25, unlockPrice = 20 },
+	{ name = "Avocadini Antilopini", label = "Avocadini Antilopini", tier = 1, stars = 3, shards = 13, buyPrice = 60, unlockPrice = 60 },
+	{ name = "Cacto Hipopotamo", label = "Cacto Hipopotamo", tier = 2, stars = 1, shards = 42, buyPrice = 150, unlockPrice = 650 },
+	{ name = "Boneca Ambalabu", label = "Boneca Ambalabu", tier = 2, stars = 2, shards = 135, buyPrice = 400, unlockPrice = 3_000 },
+	{ name = "Bandito Axolito", label = "Bandito Axolito", tier = 2, stars = 3, shards = 430, buyPrice = 1_000, unlockPrice = 10_000 },
+	{ name = "Orangutini Ananassini", label = "Orangutini Ananassini", tier = 3, stars = 1, shards = 1_400, buyPrice = 3_000, unlockPrice = 13_000_000 },
+	{ name = "Blueberrinni Octopusini", label = "Blueberrinni Octopusini", tier = 3, stars = 2, shards = 4_450, buyPrice = 9_000, unlockPrice = 22_000_000 },
+	{ name = "Ballerina Cappuccina", label = "Ballerina Cappuccina", tier = 3, stars = 3, shards = 14_200, buyPrice = 25_000, unlockPrice = 35_000_000 },
+	{ name = "Ballerino Lololo", label = "Ballerino Lololo", tier = 4, stars = 1, shards = 45_000, buyPrice = 75_000, unlockPrice = 4_000_000_000 },
+	{ name = "Bombombini Gusini", label = "Bombombini Gusini", tier = 4, stars = 2, shards = 144_000, buyPrice = 220_000, unlockPrice = 6_000_000_000 },
+	{ name = "Bombardini Tortinii", label = "Bombardini Tortinii", tier = 4, stars = 3, shards = 460_000, buyPrice = 650_000, unlockPrice = 9_000_000_000 },
+	{ name = "Bombardiro Crocodilo", label = "Bombardiro Crocodilo", tier = 5, stars = 1, shards = 1_470_000, buyPrice = 2_000_000, unlockPrice = 550_000_000_000 },
+	{ name = "Los Tralaleritos", label = "Los Tralaleritos", tier = 5, stars = 2, shards = 4_700_000, buyPrice = 6_000_000, unlockPrice = 1_500_000_000_000 },
+	{ name = "Dragon Cannelloni", label = "Dragon Cannelloni", tier = 5, stars = 3, shards = 15_000_000, buyPrice = 18_000_000, unlockPrice = 4_000_000_000_000 },
 }
-local mergePriceFactor = 0.8
-local function roundedMergeYield(previousYield)
-	local mergedYield = previousYield * Board.mergeSize * 1.3
-	if mergedYield < 10 then return math.max(1, math.floor(mergedYield + 0.5)) end
-	local magnitude = 10 ^ math.floor(math.log10(mergedYield))
-	local step = if magnitude < 100 then 5 elseif magnitude < 1000 then 10 else magnitude / 10
-	return math.floor(mergedYield / step + 0.5) * step
-end
-
-for index = 2, #Board.tiers do
-	local previous = Board.tiers[index - 1]
-	local form = Board.tiers[index]
-	form.buyPrice = math.round(previous.buyPrice * Board.mergeSize * mergePriceFactor)
-	form.unlockPrice = previous.buyPrice * (if previous.tier == 1 then 100 else 1000)
-	form.shards = roundedMergeYield(previous.shards)
-end
 Board.chest = { chance = 0.02, pendingLimit = 5, boxes = {} }
 local chestColors = {
 	Color3.fromRGB(112, 70, 170), Color3.fromRGB(44, 153, 121),
@@ -57,7 +41,7 @@ for tier = 1, 5 do
 	end
 	Board.chest.boxes[tier] = {
 		name = "Tier " .. tier .. " Lucky Box",
-		price = math.max(1, math.round(Board.tiers[first].buyPrice * 0.5)),
+		price = ({12, 150, 3000, 75000, 2000000})[tier],
 		color = chestColors[tier],
 		rewards = rewards,
 	}
@@ -72,7 +56,7 @@ end
 --[[ Returns the shard cost of a rebirth, if that rebirth is available. ]]
 function Board.rebirthCost(level)
 	if level < 1 or level % 1 ~= 0 then return nil end
-	local cost = 100_000_000 * 2 ^ (level - 1)
+	local cost = math.ceil(1_000_000_000_000 * 1.45 ^ (level - 1))
 	if cost == math.huge then return nil end
 	return cost
 end
@@ -83,6 +67,29 @@ end
 
 function Board.discover(state, tier)
 	if state.discovered then state.discovered[tostring(tier)] = true end
+	if Board.tiers[tier] and Board.tiers[tier].tier == 5 then state.earnedTier5 = true end
+end
+
+local function mergeUnlock(state, tier)
+	local nextForm = Board.tiers[tier + 1]
+	if nextForm and nextForm.stars == 1 and (state.buyTier or 1) < tier + 1 then
+		return nextForm
+	end
+	return nil
+end
+
+local function unlockMessage(form)
+	return "Unlock " .. form.label .. " (Tier " .. form.tier .. ") for $" .. Currency.format(form.unlockPrice) .. " to merge."
+end
+
+function Board.blockedMergeMessage(state)
+	local counts = {}
+	for _, tier in state.slots do
+		counts[tier] = (counts[tier] or 0) + 1
+		local required = mergeUnlock(state, tier)
+		if required and counts[tier] >= Board.mergeSize then return unlockMessage(required) end
+	end
+	return nil
 end
 
 --[[ Returns the shard reward for discovering a form. ]]
@@ -226,6 +233,7 @@ function Board.mergeAll(state, generated, mergeOrigins)
 		if generated[index] == nil then generated[index] = false end
 	end
 	for tier = 1, #Board.tiers - 1 do
+		if mergeUnlock(state, tier) then continue end
 		local group = {}
 		for index = 1, Board.capacity do
 			if state.slots[index] == tier then
@@ -255,7 +263,7 @@ function Board.mergeAll(state, generated, mergeOrigins)
 	return changed, count, mergeOrigins
 end
 
-local function mergeIncoming(slots, generated, tier, remaining, mergeOrigins)
+local function mergeIncoming(state, slots, generated, tier, remaining, mergeOrigins)
 	if not Board.tiers[tier + 1] then return 0 end
 	local matches = {}
 	for index = 1, Board.capacity do
@@ -264,6 +272,8 @@ local function mergeIncoming(slots, generated, tier, remaining, mergeOrigins)
 	end
 	local needed = Board.mergeSize - #matches
 	if #matches == 0 or needed > remaining then return 0 end
+	local required = mergeUnlock(state, tier)
+	if required then return 0, unlockMessage(required) end
 	if mergeOrigins then recordMerge(mergeOrigins, matches) end
 	-- Incoming units complete the group without occupying extra pads.
 	for _, match in matches do
@@ -276,7 +286,7 @@ local function mergeIncoming(slots, generated, tier, remaining, mergeOrigins)
 end
 
 local function planPurchase(state, quantity, mergeOrigins)
-	local preview = { slots = table.clone(state.slots), discovered = {} }
+	local preview = { slots = table.clone(state.slots), discovered = {}, buyTier = state.buyTier }
 	local generated = {}
 	for index = 1, Board.capacity do generated[index] = false end
 	local tier = state.buyTier or 1
@@ -298,7 +308,8 @@ local function planPurchase(state, quantity, mergeOrigins)
 			if count > 0 then
 				merged += count
 			else
-				local incoming = mergeIncoming(preview.slots, generated, tier, quantity - bought, mergeOrigins)
+				local incoming, blocked = mergeIncoming(preview, preview.slots, generated, tier, quantity - bought, mergeOrigins)
+				if blocked then return nil, 0, 0, nil, blocked end
 				if incoming == 0 then break end
 				bought += incoming
 				merged += 1
@@ -325,7 +336,7 @@ function Board.hasMerge(state)
 	for _, tier in state.slots do
 		if not tier then continue end
 		counts[tier] = (counts[tier] or 0) + 1
-		if tier < #Board.tiers and counts[tier] >= Board.mergeSize then return true end
+		if tier < #Board.tiers and not mergeUnlock(state, tier) and counts[tier] >= Board.mergeSize then return true end
 	end
 	return false
 end
@@ -378,8 +389,8 @@ function Board.buy(state, quantity, quotedPrice)
 	if quantity == nil then quantity = 1 end
 	if not table.find(Board.buyQuantities, quantity) then return nil, "Choose a buy quantity" end
 	local mergeOrigins = captureMergeOrigins(state)
-	local slots, bought, merged, discovered = planPurchase(state, quantity, mergeOrigins)
-	if bought == 0 then return nil, "Plot full. No matching units can merge." end
+	local slots, bought, merged, discovered, blocked = planPurchase(state, quantity, mergeOrigins)
+	if bought == 0 then return nil, blocked or "Plot full. No matching units can merge." end
 	local tier = Board.tiers[state.buyTier or 1]
 	local price = bought * tier.buyPrice
 	if quotedPrice ~= nil and quotedPrice ~= price then return nil, "Price updated. Tap Buy again." end
@@ -390,7 +401,7 @@ function Board.buy(state, quantity, quotedPrice)
 		if slots[index] ~= state.slots[index] then table.insert(changed, index) end
 	end
 	state.slots = slots
-	for tier in discovered do state.discovered[tier] = true end
+	for tier in discovered do Board.discover(state, tonumber(tier)) end
 	state.cash -= price
 
 	local message = "Bought " .. bought .. " × " .. tier.label

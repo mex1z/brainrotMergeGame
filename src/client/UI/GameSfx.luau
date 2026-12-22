@@ -6,7 +6,7 @@ local CinematicLease = require(script.Parent.CinematicLease)
 
 local GameSfx = {}
 local masterVolume = 0.68
-local screens = { MergeHUD = true, BrainrotIndex = true, CashAdmin = true, SettingsUI = true, DailyRewardsUI = true, AfkRewardsUI = true }
+local screens = { MergeHUD = true, BrainrotIndex = true, CashAdmin = true, SettingsUI = true, DailyRewardsUI = true, AfkRewardsUI = true, ReturnToPlot = true }
 local cues = {
 	Tap = { id = 74427550318851, volume = 0.19, speed = 1, cooldown = 0.08 },
 	Step = { id = 74427550318851, volume = 0.19, speed = 1, cooldown = 0.08 },

@@ -148,7 +148,7 @@ local function renderSlot(session, index)
 				+ math.abs(frame.UpVector:Dot(up)) * item.Size.Y
 				+ math.abs(frame.LookVector:Dot(up)) * item.Size.Z
 			) / 2
-			if form.name ~= "Money Money Puggy" or item.Transparency < 1 then
+			if (form.name ~= "Money Money Puggy" and form.name ~= "67") or item.Transparency < 1 then
 				lowest = math.min(lowest, height - halfHeight)
 			end
 			highest = math.max(highest, height + halfHeight)
@@ -235,6 +235,7 @@ end
 
 --[[ Awards pending discoveries and publishes the updated Index. ]]
 local function refreshIndex(player, board, notification)
+	player:SetAttribute("EarnedTier5", board.earnedTier5 == true)
 	local status = {}
 	local previous = player:GetAttribute("IndexProgress")
 	local discoveries = {}
@@ -264,6 +265,7 @@ end
 
 local function refreshSale(player, session)
 	local board = session.board
+	player:SetAttribute("EarnedTier5", board.earnedTier5 == true)
 	for key, value in {Cash=board.cash, Shards=board.shards, Queued=board.queued, ReadyCash=board.ready, SellRate=board.sellRate} do
 		player:SetAttribute(key,value)
 	end
@@ -882,6 +884,10 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 	end
 	if command == "Rebirth" then
 		local board = session.board
+		if not board.earnedTier5 then
+			action:FireClient(player, "Earn a standard Tier 5 brainrot before rebirthing.", false, nil, "Error")
+			return
+		end
 		local multiplier = Board.rebirthMultiplier(board)
 		local cost = Board.rebirthCost(multiplier)
 		if quantity == multiplier and cost and board.shards >= cost then
@@ -899,6 +905,7 @@ action.OnServerEvent:Connect(function(player, command, quantity, quotedPrice, se
 			board.slots = startingBoard.slots
 			board.sellRate = startingBoard.sellRate
 			board.buyTier = 1
+			board.earnedTier5 = false
 			Map.updateUpgrade(session.plot, Board.upgradeGain(board), Board.upgradeCost(board))
 			for index = 1, Board.capacity do
 				renderSlot(session, index)
@@ -1217,25 +1224,29 @@ local function updateInteractions(player, session, position)
 		end
 		local message = if count == 1 then "Merged 1 group!"
 			elseif count > 1 then "Merged " .. count .. " groups!"
-			else "You need 3 matching units to merge"
+			else Board.blockedMergeMessage(session.board) or "You need 3 matching units to merge"
 		action:FireClient(player, message, count > 0, nil, if count == 0 then "Error" else nil)
 	end
 	session.onMerge = onMerge
 	local sell = position and isOnButton(position,session.plot.sell)
 	local claim = position and isOnButton(position,session.plot.claim)
 	if sell and not session.onSell then
-		local deposited = session.board.shards > 0
+		local deposited = session.board.shards
 		Board.deposit(session.board)
-		if deposited then OnboardingService.deposited(player, session) end
+		if deposited > 0 then OnboardingService.deposited(player, session) end
 		refreshSale(player,session)
-		if deposited then action:FireClient(player, nil, false, nil, "Sell") end
+		if deposited > 0 then
+			action:FireClient(player, nil, false, "PlotSell", "Sell", nil, deposited, session.plot.sign.ShardQueue.Parent)
+		end
 	elseif claim and os.clock() >= session.nextClaimAt then
 		animateButtonStep(session.plot.claim)
-		local paid = session.board.ready > 0
+		local paid = session.board.ready
 		Board.claim(session.board)
-		if paid then OnboardingService.claimed(player, session) end
+		if paid > 0 then OnboardingService.claimed(player, session) end
 		refreshSale(player,session)
-		if paid then action:FireClient(player, nil, false, nil, "Claim") end
+		if paid > 0 then
+			action:FireClient(player, nil, false, "PlotClaim", "Claim", nil, paid, session.plot.sign.Claimable.Parent)
+		end
 		session.nextClaimAt = os.clock() + 1
 	end
 	session.onSell = sell
@@ -1248,7 +1259,8 @@ local function updateInteractions(player, session, position)
 			Map.updateUpgrade(session.plot, Board.upgradeGain(board), Board.upgradeCost(board))
 			refreshSale(player, session)
 		end
-		action:FireClient(player, message, false, nil, if upgraded then "Upgrade" else "Error")
+		action:FireClient(player, message, false, if upgraded then "PlotUpgrade" else nil, if upgraded then "Upgrade" else "Error",
+			nil, nil, if upgraded then session.plot.sign.Selling.Parent else nil)
 	end
 	session.onUpgrade = onUpgrade
 
@@ -1264,7 +1276,7 @@ local function updateInteractions(player, session, position)
 			refreshRecycle(player, session)
 			Map.updateBuyTier(session.plot, Board.tiers[board.buyTier], Board.tiers[board.buyTier + 1])
 		end
-		action:FireClient(player, message, false, nil, if upgraded then "Upgrade" else "Error")
+		action:FireClient(player, message, false, if upgraded then "PlotBuyTier" else nil, if upgraded then "Upgrade" else "Error")
 	end
 	session.onBuyTier = onBuyTier
 

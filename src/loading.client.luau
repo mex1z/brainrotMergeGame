@@ -6,9 +6,11 @@ local TweenService = game:GetService("TweenService")
 
 local background = Color3.fromRGB(10, 10, 12)
 local ivory = Color3.fromRGB(255, 242, 223)
-local shadowColor = Color3.fromRGB(42, 33, 31)
-local gold = Color3.fromRGB(255, 191, 121)
+local defaultLogoImage = "rbxassetid://115520430740342"
 local center = Vector2.new(0.5, 0.5)
+local accentSize = UDim2.fromScale(0.48, 0.025)
+local revealTiming = TweenInfo.new(0.68, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+local exitTiming = TweenInfo.new(0.60, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 
 -- // FUNCTIONS // --
 --[[ Places a panel in the intro composition. ]]
@@ -31,12 +33,12 @@ local function round(item, radius)
 	corner.Parent = item
 end
 
---[[ Creates a scalable wordmark or logo letter. ]]
+--[[ Creates the scalable brand wordmark. ]]
 local function lettering(parent, name, value, color, size, position)
 	local label = Instance.new("TextLabel")
 	label.Name = name
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.FredokaOne
+	label.Font = Enum.Font.GothamBlack
 	label.Text = value
 	label.TextColor3 = color
 	label.TextScaled = true
@@ -46,50 +48,18 @@ local function lettering(parent, name, value, color, size, position)
 	return label
 end
 
---[[ Builds the original temporary mark and supports a replacement image. ]]
-local function createLogo(parent, initial, logoImage)
-	local logo = frame(parent, "Logo", UDim2.fromScale(0.224, 0.90), UDim2.fromScale(0.50, 0.50))
-	logo.AnchorPoint = center
-	local scale = Instance.new("UIScale")
-	scale.Scale = 0.75
-	scale.Parent = logo
-
-	local placeholder = frame(logo, "TemporaryMark", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0))
-	placeholder.Rotation = -9
-	local shadow = frame(placeholder, "Shadow", UDim2.fromScale(0.86, 0.86), UDim2.fromScale(0.06, 0.12), shadowColor)
-	round(shadow, 0.26)
-	local tile = frame(placeholder, "Tile", UDim2.fromScale(0.86, 0.86), UDim2.fromScale(0.06, 0.06), ivory)
-	round(tile, 0.26)
-	lettering(tile, "Letter", initial, background, UDim2.fromScale(0.74, 0.72), UDim2.fromScale(0.12, 0.10))
-	local spark = frame(placeholder, "Spark", UDim2.fromScale(0.19, 0.05), UDim2.fromScale(0.78, 0.18), gold)
-	round(spark, 0.5)
-	local upright = frame(placeholder, "SparkUpright", UDim2.fromScale(0.05, 0.19), UDim2.fromScale(0.85, 0.11), gold)
-	round(upright, 0.5)
-
-	local image
-	if logoImage ~= "" then
-		image = Instance.new("ImageLabel")
-		image.Name = "CustomMark"
-		image.BackgroundTransparency = 1
-		image.Image = logoImage
-		image.AnchorPoint = center
-		image.Size = UDim2.fromScale(1.28, 1.28)
-		image.Position = UDim2.fromScale(0.48, 0.54)
-		image.ScaleType = Enum.ScaleType.Fit
-		image.Visible = false
-		image.ZIndex = 2
-		image.Parent = logo
-	end
-	return logo, scale, image, placeholder
+--[[ Covers half the viewport until the game is ready to appear. ]]
+local function createCurtain(gui, right)
+	local panel = frame(gui, if right then "RightCurtain" else "LeftCurtain", UDim2.fromScale(0.5, 1), UDim2.fromScale(if right then 0.5 else 0, 0), background)
+	panel.Active = true
+	return panel
 end
 
---[[ Builds one half of the reveal with a shared centerline. ]]
-local function createCurtain(gui, right, brandName, initial, logoImage)
-	local panel = frame(gui, if right then "RightCurtain" else "LeftCurtain", UDim2.fromScale(0.5, 1), UDim2.fromScale(if right then 0.5 else 0, 0), background)
-	panel.ClipsDescendants = true
-	panel.Active = true
-	local brand = frame(panel, "Brand", UDim2.fromScale(1.66, 0.44), UDim2.fromScale(if right then 0 else 1, 0.5))
+--[[ Builds the logo, wordmark, and accent as a single composition. ]]
+local function createBrand(gui, brandName, logoImage)
+	local brand = frame(gui, "Brand", UDim2.fromScale(0.83, 0.44), UDim2.new(0.5, 0, 0.5, 10))
 	brand.AnchorPoint = center
+	brand.ZIndex = 2
 	local aspect = Instance.new("UIAspectRatioConstraint")
 	aspect.AspectRatio = 4
 	aspect.DominantAxis = Enum.DominantAxis.Width
@@ -98,17 +68,50 @@ local function createCurtain(gui, right, brandName, initial, logoImage)
 	cap.MaxSize = Vector2.new(600, 150)
 	cap.Parent = brand
 
-	local wordmark = lettering(brand, "Wordmark", string.upper(brandName), ivory, UDim2.fromScale(0.69, 0.61), UDim2.fromScale(0.24, 0.19))
-	wordmark.Font = Enum.Font.GothamBlack
+	local scale = Instance.new("UIScale")
+	scale.Scale = 0.96
+	scale.Parent = brand
+
+	local logo = Instance.new("ImageLabel")
+	logo.Name = "Logo"
+	logo.BackgroundTransparency = 1
+	logo.Image = logoImage
+	logo.ImageTransparency = 1
+	logo.AnchorPoint = center
+	logo.Size = UDim2.fromScale(0.287, 1.152)
+	logo.Position = UDim2.fromScale(0.132, 0.536)
+	logo.ScaleType = Enum.ScaleType.Fit
+	logo.ZIndex = 3
+	logo.Parent = brand
+
+	local wordmark = lettering(brand, "Wordmark", string.upper(brandName), ivory, UDim2.fromScale(0.69, 0.61), UDim2.fromScale(0.27, 0.19))
 	wordmark.TextXAlignment = Enum.TextXAlignment.Left
 	wordmark.TextTransparency = 1
-	local accent = frame(brand, "Accent", UDim2.fromScale(0, 0.022), UDim2.fromScale(0.5, 0.99), gold)
+	wordmark.ZIndex = 3
+
+	local accent = frame(brand, "Accent", UDim2.fromScale(0.26, 0.025), UDim2.fromScale(0.5, 0.98), Color3.new(1, 1, 1))
 	accent.AnchorPoint = center
-	local logo, scale, image, placeholder = createLogo(brand, initial, logoImage)
-	return { panel = panel, logo = logo, scale = scale, wordmark = wordmark, accent = accent, image = image, placeholder = placeholder }
+	accent.BackgroundTransparency = 1
+	accent.ZIndex = 3
+	round(accent, 0.5)
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromHex("#2849EF")),
+		ColorSequenceKeypoint.new(0.5, Color3.fromHex("#58DFFF")),
+		ColorSequenceKeypoint.new(1, Color3.fromHex("#315EFD")),
+	})
+	gradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.21, 0.3),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(0.79, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	gradient.Parent = accent
+	return brand, scale, logo, wordmark, accent
 end
 
---[[ Runs a synchronized animation beat across both halves. ]]
+--[[ Runs a synchronized animation beat for the intro. ]]
 local function animate(info, goals)
 	local tweens = {}
 	for target, properties in goals do
@@ -118,6 +121,26 @@ local function animate(info, goals)
 	end
 	tweens[#tweens].Completed:Wait()
 	for _, tween in tweens do tween:Destroy() end
+end
+
+--[[ Waits briefly for the final logo so it can reveal with the wordmark. ]]
+local function waitForLogo(logo)
+	if logo.IsLoaded then return end
+	local settled = false
+	local ready = Instance.new("BindableEvent")
+	local function settle()
+		if settled then return end
+		settled = true
+		ready:Fire()
+	end
+	local timeout = task.delay(1.75, settle)
+	task.spawn(function()
+		pcall(ContentProvider.PreloadAsync, ContentProvider, { logo })
+		settle()
+	end)
+	if not settled then ready.Event:Wait() end
+	if coroutine.status(timeout) == "suspended" then task.cancel(timeout) end
+	ready:Destroy()
 end
 
 --[[ Gives the game a brief chance to prepare its first playable view. ]]
@@ -139,8 +162,8 @@ end
 --[[ Shows the branding and opens the stage onto the first game view. ]]
 local function showIntro(player, playerGui)
 	local brandName = script:GetAttribute("BrandName") or "Shardworks"
-	local initial = script:GetAttribute("PlaceholderLetter") or "S"
-	local logoImage = script:GetAttribute("LogoImage") or ""
+	local logoImage = script:GetAttribute("LogoImage")
+	if type(logoImage) ~= "string" or logoImage == "" then logoImage = defaultLogoImage end
 	if logoImage:match("^%d+$") then logoImage = "rbxassetid://" .. logoImage end
 
 	local gui = Instance.new("ScreenGui")
@@ -149,55 +172,42 @@ local function showIntro(player, playerGui)
 	gui.ResetOnSpawn = false
 	gui.ScreenInsets = Enum.ScreenInsets.None
 	gui.ClipToDeviceSafeArea = false
-	local left = createCurtain(gui, false, brandName, initial, logoImage)
-	local right = createCurtain(gui, true, brandName, initial, logoImage)
+	local left = createCurtain(gui, false)
+	local right = createCurtain(gui, true)
+	local brand, scale, logo, wordmark, accent = createBrand(gui, brandName, logoImage)
 	gui.Parent = playerGui
 	ReplicatedFirst:RemoveDefaultLoadingScreen()
-	if left.image and right.image then
-		task.spawn(function()
-			ContentProvider:PreloadAsync({ left.image }, function(_, status)
-				if status ~= Enum.AssetFetchStatus.Success or not gui.Parent then return end
-				left.placeholder.Visible = false
-				right.placeholder.Visible = false
-				left.image.Visible = true
-				right.image.Visible = true
-			end)
-		end)
-	end
+	waitForLogo(logo)
+	if not gui.Parent then return end
 
-	local brandPosition = UDim2.fromScale(0.137, 0.5)
-	local namePosition = UDim2.fromScale(0.27, 0.19)
-	local accentSize = UDim2.fromScale(0.12, 0.022)
 	if player:GetAttribute("SettingSkipAnimations") then
-		for _, curtain in { left, right } do
-			curtain.logo.Position = brandPosition
-			curtain.scale.Scale = 1
-			curtain.wordmark.Position = namePosition
-			curtain.wordmark.TextTransparency = 0
-			curtain.accent.Size = accentSize
-		end
+		brand.Position = UDim2.fromScale(0.5, 0.5)
+		scale.Scale = 1
+		logo.ImageTransparency = 0
+		wordmark.TextTransparency = 0
+		accent.Size = accentSize
+		accent.BackgroundTransparency = 0
 	else
-		animate(TweenInfo.new(0.44, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			[left.scale] = { Scale = 1 },
-			[right.scale] = { Scale = 1 },
+		animate(revealTiming, {
+			[brand] = { Position = UDim2.fromScale(0.5, 0.5) },
+			[scale] = { Scale = 1 },
+			[logo] = { ImageTransparency = 0 },
+			[wordmark] = { TextTransparency = 0 },
+			[accent] = { Size = accentSize, BackgroundTransparency = 0 },
 		})
-		task.wait(0.20)
-		animate(TweenInfo.new(0.46, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-			[left.logo] = { Position = brandPosition, Rotation = -4 },
-			[right.logo] = { Position = brandPosition, Rotation = -4 },
-			[left.wordmark] = { Position = namePosition, TextTransparency = 0 },
-			[right.wordmark] = { Position = namePosition, TextTransparency = 0 },
-			[left.accent] = { Size = accentSize },
-			[right.accent] = { Size = accentSize },
-		})
-		task.wait(0.55)
+		task.wait(0.32)
 	end
 
+	if not gui.Parent then return end
 	waitForGame(player, playerGui)
 	if gui.Parent and not player:GetAttribute("SettingSkipAnimations") then
-		animate(TweenInfo.new(0.51, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
-			[left.panel] = { Position = UDim2.fromScale(-0.51, 0) },
-			[right.panel] = { Position = UDim2.fromScale(1.01, 0) },
+		animate(exitTiming, {
+			[left] = { Position = UDim2.fromScale(-0.51, 0) },
+			[right] = { Position = UDim2.fromScale(1.01, 0) },
+			[brand] = { Position = UDim2.new(0.5, 0, 0.5, -8) },
+			[logo] = { ImageTransparency = 1 },
+			[wordmark] = { TextTransparency = 1 },
+			[accent] = { BackgroundTransparency = 1 },
 		})
 	end
 	gui:Destroy()

@@ -1,5 +1,6 @@
 -- // VARIABLES // --
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 
 local Icons = require(script.Parent.PackIcons)
@@ -23,16 +24,57 @@ local blue = Color3.fromRGB(146, 222, 255)
 local lime = Color3.fromRGB(193, 245, 112)
 local displayFont = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local gradientWhite = Color3.new(1, 1, 1)
-local chestColors = {
-	Color3.fromHex("#1EFF00"),
-	Color3.fromHex("#50C8FF"),
-	Color3.fromHex("#C080FF"),
-	Color3.fromHex("#FFAD45"),
-	Color3.fromHex("#FF668A"),
+local chestBorder = Color3.fromHex("050301")
+local chestSize = Vector2.new(345.8, 687.04)
+local chestRatesHeight = 295.64
+local chestNameWidth = 216
+local chestNameSize = 28
+local chestImage = "rbxassetid://90991816911504"
+local chestStarImages = {
+	"rbxassetid://102789775921339",
+	"rbxassetid://121133730174110",
+	"rbxassetid://81356620070995",
 }
-local chestHeadingGradients = {}
-local chestTierGradients = {}
-local chestRewardGradients = {}
+local chestRedTwoStars = "rbxassetid://105577320020308"
+local chestStarWidths = { 24, 46, 68 }
+local chestButtonStops = { 0, 0.48, 0.85, 0.855, 1 }
+local chestThemes = {
+	{
+		card = { "3DAE3F", "B8F59A", "45B546" },
+		rates = { "3F7A45", "4F8F55", "23512B" },
+		tier = { "92FF00", "FFBE42" },
+		rewards = { { "E8FFC4", "8BE84B" }, { "FFB02E", "FFF0A0" }, { "35D6C8", "B8FFF0" } },
+		outline = "12301A",
+	},
+	{
+		card = { "2F7FE0", "A4DAFF", "3489E6" },
+		rates = { "2F5F9E", "3F74B3", "1B3C70" },
+		tier = { "7FE3FF", "2F7FE0" },
+		rewards = { { "E0F4FF", "7CC8FF" }, { "FFB02E", "FFF0A0" }, { "A184FF", "E3D2FF" } },
+		outline = "0F2447",
+	},
+	{
+		card = { "8A47D9", "DDB6FF", "9350E0" },
+		rates = { "65459A", "7A58B0", "3F2670" },
+		tier = { "E3A8FF", "8A3FE0" },
+		rewards = { { "F4E2FF", "C58BFF" }, { "FFB02E", "FFF0A0" }, { "FF5FAE", "FFCBE6" } },
+		outline = "2A1450",
+	},
+	{
+		card = { "F5CF1A", "FFF8A0", "F7D327" },
+		rates = { "8F7A1E", "A28D2E", "5F4D0A" },
+		tier = { "FFF36B", "FF9A00" },
+		rewards = { { "FFFFD6", "FFE14A" }, { "FF8A1F", "FFDDAA" }, { "FF5A3A", "FFC8B8" } },
+		outline = "3A2E00",
+	},
+	{
+		card = { "D8352F", "FFA08F", "DE3E36" },
+		rates = { "9A3A36", "AE4B46", "6A1E1B" },
+		tier = { "FFB199", "E8302A" },
+		rewards = { { "FFE9D8", "FFA474" }, { "FFB02E", "FFF0A0" }, { "FF4D7A", "FFC0CF" } },
+		outline = "4A1210",
+	},
+}
 
 -- // FUNCTIONS // --
 local function make(class, parent, name, size, position)
@@ -98,38 +140,89 @@ local function currency(parent, name, y, color)
 	return value
 end
 
---[[ Adds the game's stud texture inside a surface. ]]
-local function chestStuds(parent, size, transparency)
+--[[ Applies the panel's tiled stud texture. ]]
+local function chestStuds(parent, radius, transparency)
 	local texture = make("ImageLabel", parent, "Studs", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
 	texture.Image = "rbxassetid://90209837303824"
 	texture.ImageTransparency = transparency
 	texture.ScaleType = Enum.ScaleType.Tile
-	texture.TileSize = UDim2.fromOffset(size, size)
+	texture.TileSize = UDim2.fromOffset(124.64, 124.64)
 	texture.ZIndex = parent.ZIndex + 1
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radius)
+	corner.Parent = texture
 end
 
---[[ Applies a text fill while preserving the dark outline. ]]
-local function chestTextGradient(label, colors)
-	label.TextColor3 = gradientWhite
-	label.TextStrokeTransparency = 0
-	label.TextStrokeColor3 = night
+--[[ Converts palette stops to a native gradient. ]]
+local function chestRamp(colors, positions)
+	local stops = table.create(#colors)
+	for index, color in colors do
+		local position = if positions then positions[index] else (index - 1) / (#colors - 1)
+		stops[index] = ColorSequenceKeypoint.new(position, Color3.fromHex(color))
+	end
+	return ColorSequence.new(stops)
+end
+
+--[[ Applies a vertical fill to a panel or caption. ]]
+local function chestGradient(item, colors)
 	local gradient = Instance.new("UIGradient")
-	gradient.Name = "TextGradient"
-	gradient.Color = colors
-	gradient.Parent = label
+	gradient.Rotation = 90
+	if colors then gradient.Color = colors end
+	gradient.Parent = item
 	return gradient
 end
 
---[[ Builds the compact Lucky Box window and its HUD toggle. ]]
-local function chestPanel(root, leftRail)
+--[[ Creates outlined text for the Lucky Box card. ]]
+local function chestText(parent, name, value, size, position, pixels, strokeSize)
+	local label = text(parent, name, value, size, position, pixels, gradientWhite, false)
+	label.Font = Enum.Font.LuckiestGuy
+	label.TextXAlignment = Enum.TextXAlignment.Center
+	label.ZIndex = parent.ZIndex + 2
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	stroke.Color = chestBorder
+	stroke.Thickness = strokeSize
+	stroke.Parent = label
+	return label, stroke
+end
+
+--[[ Creates a beveled action with a centered caption. ]]
+local function chestAction(window, overlay, name, caption, top, height, colors)
+	local action = make("TextButton", window, name, UDim2.fromOffset(313.88, height), UDim2.new(0.5, 0, 0, top))
+	action.AnchorPoint = Vector2.new(0.5, 0)
+	action.ZIndex = window.ZIndex + 1
+	action.Text = ""
+	skin(action, gradientWhite, 9.88, chestBorder)
+	action.UIStroke.Thickness = 3.8
+	chestGradient(action, chestRamp(colors, chestButtonStops))
+	chestStuds(action, 9.88, 0.66)
+
+	local sheen = make("Frame", action, "Sheen", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
+	sheen.ZIndex = action.ZIndex + 1
+	skin(sheen, gradientWhite, 9.88)
+	local sheenGradient = chestGradient(sheen)
+	sheenGradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0.084, 0.55),
+		NumberSequenceKeypoint.new(0.09, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+
+	local label = chestText(action, "Caption", caption, UDim2.new(1, 0, 1, -3.04), UDim2.fromOffset(0, 0), 35, 3.2)
+	MenuMotion.button(overlay, action)
+	return action, label
+end
+
+--[[ Builds the Lucky Box menu and its HUD toggle. ]]
+local function chestPanel(root, leftRail, wallet)
 	local badge = make("TextButton", leftRail, "PendingChests", UDim2.fromOffset(100, 50), UDim2.fromOffset(0, 106))
 	badge.Text = ""
 	badge.AutoButtonColor = false
 	badge.Visible = false
-	local chestIcon = Icons.draw("Chest", badge, 48, UDim2.fromOffset(1, 1))
-	chestIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-	chestIcon.Position = UDim2.fromOffset(25, 25)
-	MenuMotion.icon(badge, badge, chestIcon)
+	local badgeIcon = Icons.draw("Chest", badge, 48, UDim2.fromOffset(1, 1))
+	badgeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	badgeIcon.Position = UDim2.fromOffset(25, 25)
+	MenuMotion.icon(badge, badge, badgeIcon)
 	local count = text(badge, "Count", "0", UDim2.fromOffset(45, 50), UDim2.fromOffset(51, 0), 24, white, true)
 	count.Font = Enum.Font.LuckiestGuy
 	count.TextStrokeColor3 = night
@@ -138,139 +231,107 @@ local function chestPanel(root, leftRail)
 	local overlay = make("Frame", root, "ChestOverlay", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
 	overlay.ZIndex = 10
 	overlay.Visible = false
-
-	local leftPosition = UDim2.new(0, 8, 0.42, 0)
-	local window = make("Frame", overlay, "BeltChest", UDim2.fromOffset(338, 424), leftPosition)
+	local leftPosition = UDim2.fromScale(11 / 1669, 0.417)
+	local window = make("Frame", overlay, "BeltChest", UDim2.fromOffset(chestSize.X, chestSize.Y), leftPosition)
 	window.AnchorPoint = Vector2.new(0, 0.5)
 	window.Active = true
-	window.ClipsDescendants = false
-	skin(window, Color3.fromRGB(39, 30, 20), 0, Color3.new(0, 0, 0))
-	window.BackgroundTransparency = 0.4
-	window.UIStroke.Thickness = 3
-	chestStuds(window, 63, 0.5)
-	local bodyGradient = Instance.new("UIGradient")
-	bodyGradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(39, 30, 20))
-	bodyGradient.Rotation = 90
-	bodyGradient.Parent = window
+	window.ZIndex = overlay.ZIndex
 	MenuMotion.entrance(window, leftPosition, UDim2.fromScale(-1, leftPosition.Y.Scale), overlay)
 
 	local scale = Instance.new("UIScale")
 	scale.Parent = window
 	local function fit()
 		local viewport = root.AbsoluteSize
-		local designScale = math.max(0.65, math.min(viewport.X / 1669, viewport.Y / 1080))
-		scale.Scale = math.max(0.01, math.min(designScale, viewport.X * 0.94 / 338, viewport.Y * 0.75 / 424))
+		if viewport.X <= 0 or viewport.Y <= 0 then return end
+		local designScale = math.max(0.62, math.min(viewport.X / 1669, viewport.Y / 1080))
+		local centerY = viewport.Y * leftPosition.Y.Scale
+		local walletTop = wallet.AbsolutePosition.Y - root.AbsolutePosition.Y
+		local above = (centerY - 14) / (chestSize.Y / 2 + 28)
+		local below = (walletTop - centerY - 14) / (chestSize.Y / 2 + 37)
+		scale.Scale = math.max(0.01, math.min(designScale, viewport.X * 0.62 / chestSize.X, above, below))
 	end
-	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	local sizeChanged = root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	local walletMoved = wallet:GetPropertyChangedSignal("AbsolutePosition"):Connect(fit)
+	window.Destroying:Once(function()
+		sizeChanged:Disconnect()
+		walletMoved:Disconnect()
+	end)
 	fit()
 
-	local header = make("Frame", window, "Header", UDim2.fromOffset(338, 65), UDim2.fromOffset(0, 0))
-	header.ZIndex = 3
-	header.BackgroundColor3 = Color3.new(1, 1, 1)
-	header.BackgroundTransparency = 0
-	local gradient = Instance.new("UIGradient")
-	gradient.Color = ColorSequence.new(Color3.fromRGB(37, 47, 69), Color3.new(1, 1, 1))
-	gradient.Parent = header
-	chestStuds(header, 63, 0.5)
-	local divider = make("Frame", header, "Divider", UDim2.fromOffset(338, 3), UDim2.fromOffset(0, 62))
-	divider.BackgroundColor3 = Color3.fromRGB(9, 15, 26)
-	divider.BackgroundTransparency = 0
-	divider.ZIndex = 5
-	local headerIcon = Icons.draw("Chest", header, 82, UDim2.fromOffset(-16, -14))
-	headerIcon.ZIndex = 7
-	local title = text(header, "Title", "LUCKY BOX", UDim2.fromOffset(208, 58), UDim2.fromOffset(65, 0), 35, white, false)
-	title.Font = Enum.Font.Arcade
-	title.TextScaled = true
-	title.TextXAlignment = Enum.TextXAlignment.Center
-	title.TextStrokeTransparency = 0
-	title.TextStrokeColor3 = Color3.fromRGB(9, 15, 26)
-	title.ZIndex = 6
-	local titleLimit = Instance.new("UITextSizeConstraint")
-	titleLimit.MaxTextSize = 36
-	titleLimit.Parent = title
+	local card = make("Frame", window, "ChestCard", UDim2.fromOffset(chestSize.X, 428.64), UDim2.fromOffset(0, 0))
+	card.ZIndex = window.ZIndex + 1
+	skin(card, gradientWhite, 9.88, chestBorder)
+	card.UIStroke.Thickness = 3.8
+	local cardGradient = chestGradient(card)
+	chestStuds(card, 9.88, 0.67)
 
-	local close = make("TextButton", header, "Close", UDim2.fromOffset(64, 65), UDim2.fromOffset(274, 0))
-	close.ZIndex = 5
-	close.Text = ""
-	skin(close, Color3.fromRGB(244, 84, 82), 0, Color3.fromRGB(39, 22, 40))
-	chestStuds(close, 90, 0.66)
-	Icons.close(close)
-	local closeIcon = close.CloseIcon
-	closeIcon.Size = UDim2.fromOffset(41, 42)
-	closeIcon.ImageTransparency = 0.4
-	closeIcon.ZIndex = 7
-	MenuMotion.icon(overlay, close, closeIcon)
+	local tier = chestText(card, "Tier", "", UDim2.fromOffset(192, 46), UDim2.fromOffset(137.44, 8.12), 43, 3.27)
+	local tierGradient = chestGradient(tier)
+	chestText(card, "Title", "Lucky box", UDim2.fromOffset(192, 32), UDim2.fromOffset(137.44, 67.8), 28, 3.04)
 
-	local rewardTitle = text(window, "RewardHeading", "POSSIBLE REWARDS", UDim2.fromOffset(216, 26), UDim2.fromOffset(10, 91), 24, gradientWhite, false)
-	rewardTitle.Font = Enum.Font.LuckiestGuy
-	rewardTitle.ZIndex = 4
-	local headingGradient = chestTextGradient(rewardTitle, chestHeadingGradients[1])
-	local tier = text(window, "Tier", "", UDim2.fromOffset(88, 26), UDim2.fromOffset(226, 91), 24, gradientWhite, false)
-	tier.Font = Enum.Font.LuckiestGuy
-	tier.TextXAlignment = Enum.TextXAlignment.Center
-	tier.ZIndex = 4
-	local tierGradient = chestTextGradient(tier, chestTierGradients[1])
+	local close = make("ImageButton", card, "Close", UDim2.fromOffset(139.84, 139.84), UDim2.fromOffset(8.36, -27.36))
+	close.AutoButtonColor = false
+	close.Image = chestImage
+	close.ZIndex = card.ZIndex + 3
+	local iconShadow = make("ImageLabel", card, "ChestShadow", close.Size, close.Position + UDim2.fromOffset(0, 2.28))
+	iconShadow.Image = chestImage
+	iconShadow.ImageColor3 = Color3.fromHex("451300")
+	iconShadow.ImageTransparency = 0.7
+	iconShadow.ZIndex = close.ZIndex - 1
+
+	local rates = make("Frame", card, "DropRates", UDim2.fromOffset(313.12, chestRatesHeight), UDim2.fromOffset(17.48, 119.32))
+	rates.ZIndex = card.ZIndex + 2
+	skin(rates, gradientWhite, 9.12, chestBorder)
+	rates.UIStroke.Thickness = 3.04
+	local ratesGradient = chestGradient(rates)
+	chestStuds(rates, 9.12, 0.74)
 
 	local rows = {}
-	for index = 1, #chestRewardGradients[1] do
-		local row = make("Frame", window, "Reward" .. index, UDim2.fromOffset(206, 59), UDim2.fromOffset(15, 129 + (index - 1) * 78))
-		row.ZIndex = 3
-		skin(row, Color3.new(1, 1, 1), 0, Color3.new(0, 0, 0))
-		row.BackgroundTransparency = 0.5
-		local name = text(row, "Reward", "", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), 24, white, false)
-		name.Font = Enum.Font.LuckiestGuy
-		name.TextScaled = true
-		name.TextXAlignment = Enum.TextXAlignment.Center
-		name.ZIndex = 5
-		local limit = Instance.new("UITextSizeConstraint")
-		limit.MaxTextSize = 24
-		limit.Parent = name
-		local odds = text(row, "Chance", "", UDim2.fromOffset(88, 59), UDim2.fromOffset(211, 0), 24, gradientWhite, false)
-		odds.Font = Enum.Font.LuckiestGuy
-		odds.TextXAlignment = Enum.TextXAlignment.Center
-		odds.ZIndex = 5
-		rows[index] = {
-			name = name, odds = odds,
-			nameGradient = chestTextGradient(name, chestRewardGradients[1][index]),
-			oddsGradient = chestTextGradient(odds, chestTierGradients[1]),
-		}
+	for index = 1, #Board.chest.boxes[1].rewards do
+		local row = make("Frame", rates, "Reward" .. index, UDim2.fromOffset(293.36, 56.04), UDim2.fromOffset(9.88, 0))
+		row.ZIndex = rates.ZIndex + 2
+		local name, nameStroke = chestText(row, "Reward", "", UDim2.fromOffset(chestNameWidth, 32), UDim2.fromOffset(0, 0), chestNameSize, 3.04)
+		name.TextXAlignment = Enum.TextXAlignment.Left
+		name.TextWrapped = true
+		local stars = make("ImageLabel", row, "Stars", UDim2.fromOffset(24, 26), UDim2.fromOffset(-1.5, 33.54))
+		stars.ZIndex = row.ZIndex + 2
+		local odds = chestText(row, "Chance", "", UDim2.fromOffset(73, 40), UDim2.new(1, 0, 0.5, 0), 33, 3.12)
+		odds.AnchorPoint = Vector2.new(1, 0.5)
+		odds.TextXAlignment = Enum.TextXAlignment.Right
+		rows[index] = { frame = row, name = name, nameStroke = nameStroke, gradient = chestGradient(name), odds = odds, stars = stars }
 	end
 
-	local status = text(window, "Status", "", UDim2.fromOffset(318, 16), UDim2.fromOffset(10, 344), 12, Color3.fromRGB(173, 187, 211), false)
-	status.TextWrapped = true
-	status.TextXAlignment = Enum.TextXAlignment.Center
-	status.ZIndex = 4
-	local unlock = make("TextButton", window, "Unlock", UDim2.fromOffset(166, 48), UDim2.fromOffset(103, 384))
-	unlock.AnchorPoint = Vector2.new(0.5, 0.5)
-	unlock.ZIndex = 3
-	unlock.Text = ""
-	skin(unlock, Color3.fromRGB(184, 243, 109), 2, Color3.fromRGB(17, 27, 28))
-	chestStuds(unlock, 90, 0.72)
-	local unlockLabel = text(unlock, "Caption", "", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), 22, Color3.fromRGB(20, 37, 20), false)
-	unlockLabel.Font = Enum.Font.LuckiestGuy
-	unlockLabel.TextXAlignment = Enum.TextXAlignment.Center
-	unlockLabel.ZIndex = 5
-	MenuMotion.button(overlay, unlock)
+	local cost = make("Frame", window, "CostBar", UDim2.fromOffset(chestSize.X, 81.32), UDim2.fromOffset(0, 435.48))
+	cost.ZIndex = window.ZIndex + 1
+	skin(cost, Color3.fromHex("00170A"), 10.64, chestBorder)
+	cost.BackgroundTransparency = 0.39
+	cost.UIStroke.Thickness = 3.8
+	chestText(cost, "CostLabel", "Cost:", UDim2.fromOffset(110, 47), UDim2.fromOffset(25.4, 15.26), 40, 3.19)
+	local price = chestText(cost, "CostValue", "", UDim2.fromOffset(183, 47), UDim2.fromOffset(144.8, 15.26), 40, 3.19)
+	price.TextColor3 = Color3.fromHex("00FF09")
+	price.TextXAlignment = Enum.TextXAlignment.Right
+	price.TextScaled = true
+	local priceLimit = Instance.new("UITextSizeConstraint")
+	priceLimit.MaxTextSize = 40
+	priceLimit.Parent = price
 
-	local discard = make("TextButton", window, "Discard", UDim2.fromOffset(111, 48), UDim2.fromOffset(258.5, 384))
-	discard.AnchorPoint = Vector2.new(0.5, 0.5)
-	discard.ZIndex = 3
-	discard.Text = ""
-	skin(discard, Color3.fromRGB(255, 54, 54), 0, Color3.new(0, 0, 0))
-	chestStuds(discard, 90, 0.82)
-	local discardLabel = text(discard, "Caption", "DISCARD", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), 24, Color3.new(0, 0, 0), false)
-	discardLabel.Font = Enum.Font.LuckiestGuy
-	discardLabel.TextXAlignment = Enum.TextXAlignment.Center
-	discardLabel.ZIndex = 5
-	MenuMotion.button(overlay, discard)
+	local unlock, unlockLabel = chestAction(window, overlay, "Unlock", "Unlock!", 523.64, 79.04, { "C7FF00", "92FF00", "3FE400", "1B7900", "1B7900" })
+	local unlockShade = make("Frame", unlock, "UnavailableShade", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
+	skin(unlockShade, Color3.new(0, 0, 0), 9.88)
+	unlockShade.BackgroundTransparency = 0.47
+	unlockShade.ZIndex = unlockLabel.ZIndex
+	unlockShade.Visible = false
+	unlockLabel.ZIndex += 1
+	local discard = chestAction(window, overlay, "Discard", "Discard", 609.52, 77.52, { "FF6B00", "FF4D00", "FF3100", "8F1800", "8F1800" })
+	local status = chestText(window, "Status", "", UDim2.fromOffset(chestSize.X, 30), UDim2.fromOffset(0, chestSize.Y + 5), 16, 1.75)
+	status.TextWrapped = true
 
 	return {
 		badge = badge, count = count, overlay = overlay, close = close, status = status,
-		unlock = unlock, unlockLabel = unlockLabel, discard = discard, tier = tier, rows = rows,
-		headingGradient = headingGradient, tierGradient = tierGradient,
+		unlock = unlock, unlockShade = unlockShade, discard = discard, tier = tier, price = price, rows = rows,
+		cardGradient = cardGradient, ratesGradient = ratesGradient, tierGradient = tierGradient,
 	}
 end
-
 
 local function recyclePanel(root)
 	local overlay = make("Frame", root, "RecycleOverlay", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0))
@@ -378,13 +439,14 @@ function Hud.create()
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRail)
 	fitRail()
-	local wallet = make("Frame", root, "Wallet", UDim2.fromOffset(176, 96), UDim2.new(0, 14, 1, -14))
+	local wallet = make("Frame", root, "Wallet", UDim2.fromOffset(176, 102), UDim2.new(0, 14, 1, -14))
 	wallet.AnchorPoint = Vector2.new(0, 1)
 	local walletScale = Instance.new("UIScale")
 	walletScale.Parent = wallet
-	local cash = currency(wallet, "Cash", 62, gold)
+	local multiplier = currency(wallet, "Rebirth", 0, Color3.fromRGB(255, 170, 196))
+	local shards = currency(wallet, "Shards", 34, blue)
+	local cash = currency(wallet, "Cash", 68, gold)
 	cash.Size = UDim2.fromOffset(118, 30)
-	local shards = currency(wallet, "Shards", 28, blue)
 	local cashPlus = make("ImageButton", cash.Parent, "BuyCash", UDim2.fromOffset(16, 16), UDim2.fromOffset(0, 9))
 	local plusIcon = make("ImageLabel", cashPlus, "PlusIcon", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0))
 	plusIcon.Image = "rbxassetid://73131040548841"
@@ -487,7 +549,7 @@ function Hud.create()
 	end
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRebirth)
 	fitRebirth()
-	Rebirth.create(root, rebirth, wallet)
+	Rebirth.create(root, rebirth, multiplier)
 
 	local purchase = BuyControl.create(root)
 	MenuWindows.setPurchase(purchase.frame)
@@ -534,7 +596,7 @@ function Hud.create()
 	return {
 		gui = gui, cash = cash, shards = shards, notice = notice, purchase = purchase, premium = premium, cashPlus = cashPlus,
 		shopToggle = shopToggle, backpackToggle = backpack,
-		flare = flare, chest = chestPanel(root, leftRail),
+		flare = flare, chest = chestPanel(root, leftRail, wallet),
 		recycle = recyclePanel(root),
 	}
 end
@@ -546,46 +608,40 @@ end
 
 --[[ Displays the current box's tier, price, and reward odds. ]]
 function Hud.setChest(chest, config, tier)
+	if chest.displayedTier == tier then return end
+	chest.displayedTier = tier
+	local theme = chestThemes[tier]
 	chest.tier.Text = "TIER " .. tier
-	chest.headingGradient.Color = chestHeadingGradients[tier]
-	chest.tierGradient.Color = chestTierGradients[tier]
-	chest.unlockLabel.Text = "UNLOCK  ·  $" .. Currency.format(config.price)
+	chest.cardGradient.Color = chestRamp(theme.card)
+	chest.ratesGradient.Color = chestRamp(theme.rates)
+	chest.tierGradient.Color = chestRamp(theme.tier)
+	chest.price.Text = "$" .. string.upper(Currency.format(config.price))
+
+	local totalHeight = 0
 	for index, reward in config.rewards do
 		local row = chest.rows[index]
 		local form = Board.tiers[reward.tier]
+		local bounds = TextService:GetTextSize(reward.label, chestNameSize, Enum.Font.LuckiestGuy, Vector2.new(chestNameWidth, 100))
+		local nameHeight = if bounds.Y > 34 then 64 else 32
+		local rowHeight = nameHeight + 24.04
+		totalHeight += rowHeight
+		row.frame.Size = UDim2.fromOffset(293.36, rowHeight)
+		row.name.Size = UDim2.fromOffset(chestNameWidth, nameHeight)
 		row.name.Text = reward.label
-		row.odds.Text = reward.weight .. "%\n" .. string.rep("★", form.stars)
-		row.nameGradient.Color = chestRewardGradients[form.tier][form.stars]
-		row.oddsGradient.Color = chestTierGradients[form.tier]
+		row.odds.Text = reward.weight .. "%"
+		row.nameStroke.Color = Color3.fromHex(theme.outline)
+		row.gradient.Color = chestRamp(theme.rewards[form.stars])
+		row.stars.Image = if tier == 5 and form.stars == 2 then chestRedTwoStars else chestStarImages[form.stars]
+		row.stars.Size = UDim2.fromOffset(chestStarWidths[form.stars], 26)
+		row.stars.Position = UDim2.fromOffset(-1.5, nameHeight + 1.54)
 	end
-end
 
--- // INITIALIZATION // --
-for tier, color in chestColors do
-	chestHeadingGradients[tier] = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, color),
-		ColorSequenceKeypoint.new(0.29327, gradientWhite),
-		ColorSequenceKeypoint.new(0.60577, color),
-		ColorSequenceKeypoint.new(1, gradientWhite),
-	})
-	chestTierGradients[tier] = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, color),
-		ColorSequenceKeypoint.new(0.625, gradientWhite),
-		ColorSequenceKeypoint.new(1, color),
-	})
-	local rewardGradients = {}
-	for stars, strength in { 0.45, 0.65, 0.85 } do
-		local edge = gradientWhite:Lerp(color, strength)
-		local highlight = gradientWhite:Lerp(color, strength * 0.38)
-		rewardGradients[stars] = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, edge),
-			ColorSequenceKeypoint.new(0.32, edge),
-			ColorSequenceKeypoint.new(0.52, highlight),
-			ColorSequenceKeypoint.new(0.75, edge),
-			ColorSequenceKeypoint.new(1, edge),
-		})
+	local gap = math.min(18.24, (chestRatesHeight - totalHeight - 10) / (#chest.rows - 1))
+	local top = (chestRatesHeight - totalHeight - gap * (#chest.rows - 1)) * 0.5
+	for _, row in chest.rows do
+		row.frame.Position = UDim2.fromOffset(9.88, top)
+		top += row.frame.Size.Y.Offset + gap
 	end
-	chestRewardGradients[tier] = rewardGradients
 end
 
 return Hud

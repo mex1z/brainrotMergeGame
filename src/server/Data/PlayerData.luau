@@ -21,6 +21,7 @@ end
 local function validBoard(board)
 	if type(board) ~= "table" then return false end
 	if board.reborn ~= nil and type(board.reborn) ~= "boolean" then return false end
+	if board.earnedTier5 ~= nil and type(board.earnedTier5) ~= "boolean" then return false end
 	if board.rebirthCount ~= nil and not validInteger(board.rebirthCount, 0, 9_007_199_254_740_991) then return false end
 	for _, key in {"cash", "shards", "queued", "ready"} do
 		if not validInteger(board[key], 0, 1e100) then return false end
@@ -69,6 +70,17 @@ function PlayerData.load(player)
 		return nil
 	end
 	local board = profile.Data.board
+	if board.earnedTier5 == nil then
+		board.earnedTier5 = false
+		for _, tier in board.slots do
+			if Board.tiers[tier].tier == 5 then board.earnedTier5 = true end
+		end
+		if not board.earnedTier5 and Board.rebirthMultiplier(board) == 1 then
+			for tier = 13, #Board.tiers do
+				if board.discovered and board.discovered[tostring(tier)] then board.earnedTier5 = true end
+			end
+		end
+	end
 	board.discovered = board.discovered or {}
 	board.indexClaimed = board.indexClaimed or {}
 	board.discovered["1"] = true

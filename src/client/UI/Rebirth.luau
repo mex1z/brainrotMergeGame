@@ -81,21 +81,9 @@ local function label(parent, name, value, x, y, width, height, zIndex, font, max
 end
 
 --[[ Builds the Rebirth window and displays the player's shard progress. ]]
-function Rebirth.create(root, toggle, wallet)
+function Rebirth.create(root, toggle, walletBonus)
 	local player = Players.LocalPlayer
 	local action = ReplicatedStorage.Shared:WaitForChild("Remotes"):WaitForChild("BoardAction")
-	local walletBonus = label(wallet, "RebirthMultiplier", "", 0, 0, 176, 22, 2, Enum.Font.GothamMedium, 15)
-	walletBonus.TextXAlignment = Enum.TextXAlignment.Left
-	walletBonus.UIStroke.Enabled = false
-	walletBonus.BackgroundColor3 = Color3.fromRGB(19, 29, 48)
-	walletBonus.BackgroundTransparency = 0.15
-	local bonusCorner = Instance.new("UICorner")
-	bonusCorner.CornerRadius = UDim.new(0, 6)
-	bonusCorner.Parent = walletBonus
-	local bonusPadding = Instance.new("UIPadding")
-	bonusPadding.PaddingLeft = UDim.new(0, 8)
-	bonusPadding.PaddingRight = UDim.new(0, 8)
-	bonusPadding.Parent = walletBonus
 	local window = place("Frame", root, "RebirthWindow", 0, 0, designSize.X, designSize.Y, 30)
 	window.AnchorPoint = Vector2.new(0.5, 0.5)
 	window.Position = UDim2.fromScale(0.5, 0.5)
@@ -171,7 +159,8 @@ function Rebirth.create(root, toggle, wallet)
 		local multiplier = player:GetAttribute("RebirthMultiplier") or 1
 		local cost = Board.rebirthCost(multiplier)
 		local remaining = if cost then math.max(0, cost - shards) else 0
-		local canClaim = cost ~= nil and remaining == 0
+		local earnedTier5 = player:GetAttribute("EarnedTier5") == true
+		local canClaim = cost ~= nil and remaining == 0 and earnedTier5
 		local fraction = if cost then math.clamp(shards / cost, 0, 1) else 1
 		if fraction ~= fillFraction then
 			fillFraction = fraction
@@ -185,21 +174,23 @@ function Rebirth.create(root, toggle, wallet)
 				fill.Size = target
 			end
 		end
-		walletBonus.Text = "Rebirth Multiplier: " .. multiplier .. "x"
+		walletBonus.Text = Currency.format(multiplier)
 		count.Text = if cost then string.upper(Currency.format(math.min(shards, cost)) .. "/" .. Currency.format(cost) .. " SHARDS") else "MAX REBIRTH"
 		reward.Text = if cost then "•  EARN PERMANENT " .. (multiplier + 1) .. "X CASH FROM SHARD SALES" else "•  " .. multiplier .. "X CASH FROM SHARD SALES ACTIVE"
 		rebirthButton.Interactable = canClaim
 		rebirthButton.AutoButtonColor = canClaim
 		rebirthButton.BackgroundColor3 = if canClaim then Color3.fromRGB(136, 73, 246) else Color3.fromRGB(91, 78, 110)
 		caption.Text = if cost then "REBIRTH" else "MAXED"
-		status.Text = if not cost then "PERMANENT BONUS ACTIVE" elseif canClaim then "" else string.upper("Need " .. Currency.format(remaining) .. " more shards")
+		status.Text = if not cost then "PERMANENT BONUS ACTIVE" elseif not earnedTier5 then "EARN A STANDARD TIER 5 BRAINROT" elseif canClaim then "" else string.upper("Need " .. Currency.format(remaining) .. " more shards")
 	end
 
 	local shardConnection = player:GetAttributeChangedSignal("Shards"):Connect(refresh)
 	local multiplierConnection = player:GetAttributeChangedSignal("RebirthMultiplier"):Connect(refresh)
+	local eligibilityConnection = player:GetAttributeChangedSignal("EarnedTier5"):Connect(refresh)
 	window.Destroying:Once(function()
 		shardConnection:Disconnect()
 		multiplierConnection:Disconnect()
+		eligibilityConnection:Disconnect()
 		if fillTween then fillTween:Destroy() end
 	end)
 	refresh()
